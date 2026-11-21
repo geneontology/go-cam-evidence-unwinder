@@ -188,6 +188,122 @@ def test_mf_causal_mf_filtering():
         "Should have at least as many non-standard annotations when MF-causal->MF filtering is applied"
 
 
+# ---------------------------------------------------------------------------
+# Implicit MF->chemical->MF causal chains (gocam-py IMPLICIT_CAUSAL_ASSOCIATION_CHAINS)
+# ---------------------------------------------------------------------------
+
+CHAIN_FIXTURE = "resources/test/implicit_causal_chain_example.ttl"
+CHAIN_NS = "http://model.geneontology.org/implicit_causal_chain_example/"
+PYRUVATE_MODEL = "resources/test/6348a65d00001281.ttl"
+PYR_NS = "http://model.geneontology.org/6348a65d00001281/"
+
+
+def _annot_with(gocam, uri):
+    """Return the (standard or non-standard) annotation containing individual `uri`."""
+    for a in gocam.standard_annotations + gocam.non_standard_annotations:
+        if rdflib.URIRef(uri) in a.individuals:
+            return a
+    raise AssertionError(f"no annotation contains {uri}")
+
+
+def _edge_sigs(annot, bnode_ids):
+    """{(source local name, relation local name, target local name)} for bnodes."""
+    loc = lambda u: str(u).rsplit("/", 1)[-1]
+    return {(loc(annot.edges[b].source_uri), loc(annot.edges[b].property_uri),
+             loc(annot.edges[b].target_uri)) for b in bnode_ids}
+
+
+def test_mf_causal_mf_flags_implicit_chains_real_model(builder):
+    """6348a65d00001281: fumarate hydratase (1368) -has_primary_output-> malate
+    (4299 / 4321) <-has_primary_input- malic enzyme NAD+ (1372) / NADP+ (1373).
+    No explicit RO causal edges exist, so only the implicit chains are flagged."""
+    g = builder.parse_ttl(PYRUVATE_MODEL)
+    annot = _annot_with(g, PYR_NS + "6348a65d00001368")
+    assert _edge_sigs(annot, annot.failed_checks["mf_causal_mf"]) == {
+        ("6348a65d00001368", "RO_0004008", "67b1629100004299"),
+        ("6348a65d00001368", "RO_0004008", "67b1629100004321"),
+        ("6348a65d00001372", "RO_0004009", "67b1629100004299"),
+        ("6348a65d00001373", "RO_0004009", "67b1629100004321"),
+    }  # pyruvate outputs (no consumer) and the oxaloacetate input (no producer) excluded
+    assert {(str(l.source_uri), str(l.via), str(l.target_uri))
+            for l in annot.mf_causal_links} == {
+        (PYR_NS + "6348a65d00001368", PYR_NS + "67b1629100004299", PYR_NS + "6348a65d00001372"),
+        (PYR_NS + "6348a65d00001368", PYR_NS + "67b1629100004321", PYR_NS + "6348a65d00001373"),
+    }
+    assert all(l.kind == "implicit" for l in annot.mf_causal_links)
+
+
+@pytest.mark.parametrize("member, n_links, n_bnodes, kinds", [
+    ("a_mf1", 1, 2, ["implicit"]),               # has_output -> has_small_molecule_activator
+    ("d_mf1", 2, 3, ["explicit", "implicit"]),   # explicit + implicit between same MF pair
+    ("e_mf1", 1, 3, ["implicit"]),               # one consumer, two downstream relations
+    ("f_mf1", 2, 3, ["implicit", "implicit"]),   # fan-out: one producer, two consumers
+])
+def test_find_mf_causal_links_synthetic(builder, member, n_links, n_bnodes, kinds):
+    g = builder.parse_ttl(CHAIN_FIXTURE)
+    annot = _annot_with(g, CHAIN_NS + member)
+    assert len(annot.mf_causal_links) == n_links
+    assert [l.kind for l in annot.mf_causal_links] == kinds
+    assert len(annot.failed_checks["mf_causal_mf"]) == n_bnodes
+    assert annot in g.non_standard_annotations
+
+
+@pytest.mark.parametrize("member", ["b_mf1", "b_mf2", "c_mf"])
+def test_find_mf_causal_links_no_link(builder, member):
+    """Same CHEBI class on different individuals (B) and a self-loop (C) are not chains."""
+    g = builder.parse_ttl(CHAIN_FIXTURE)
+    annot = _annot_with(g, CHAIN_NS + member)
+    assert annot.mf_causal_links == []
+    assert "mf_causal_mf" not in annot.failed_checks
+
+
+def test_implicit_chains_detected_without_ro(builder, monkeypatch):
+    """Explicit detection is gated on RO (empty causal_relations); implicit is not."""
+    monkeypatch.setattr(builder, "causal_relations", set())
+    g = builder.parse_ttl(CHAIN_FIXTURE)
+    annot = _annot_with(g, CHAIN_NS + "d_mf1")
+    assert [l.kind for l in annot.mf_causal_links] == ["implicit"]
+    assert _edge_sigs(annot, annot.failed_checks["mf_causal_mf"]) == {
+        ("d_mf1", "RO_0004008", "d_chem"), ("d_mf2", "RO_0004009", "d_chem")}
+
+
+def test_standard_annotation_default_mf_causal_links():
+    """An annotation that never went through the filter exposes an empty link list."""
+    from gocam_unwinder.gocam_ttl import StandardAnnotation
+    assert StandardAnnotation().mf_causal_links == []
+
+
+def test_compute_model_stats_counts_implicit_causal_links(builder):
+    """"MF-causal->MF Edges" counts causal LINKS (explicit edges + implicit chains),
+    not the edges composing them (each chain is >= 2 edges)."""
+    g = builder.parse_ttl(PYRUVATE_MODEL)
+    assert builder.compute_model_stats(g, "gomodel:6348a65d00001281").mf_causal_edge_count == 2
+    g = builder.parse_ttl(CHAIN_FIXTURE)
+    # A(1) + D(2: explicit + implicit) + E(1) + F(2)
+    assert builder.compute_model_stats(g, "gomodel:chain").mf_causal_edge_count == 6
+
+
+def test_compute_model_stats_explicit_only_count_unchanged(builder):
+    """Regression: with no chains, links == flagged explicit bnodes (the old count)."""
+    g = builder.parse_ttl("resources/test/5b318d0900000481.ttl")
+    old = sum(len(a.failed_checks.get("mf_causal_mf", set())) for a in g.non_standard_annotations)
+    assert old > 0
+    assert builder.compute_model_stats(g, "gomodel:x").mf_causal_edge_count == old
+
+
+def test_criteria_report_includes_implicit_chain_edges(builder):
+    """The criteria TSV reports the edges composing each implicit chain."""
+    g = builder.parse_ttl(PYRUVATE_MODEL)
+    out = io.StringIO()
+    builder.print_non_standard_annotation_failed_checks(g, out)
+    rows = [l.split("\t") for l in out.getvalue().splitlines() if "\tmf_causal_mf\t" in l]
+    assert {r[4] for r in rows} == {"has primary output", "has primary input"}
+    # 4 flagged edges, but the TSV dedups on resolved labels: fumarate hydratase's
+    # two has_primary_output edges (to the two malate individuals, both
+    # CHEBI:15589) render identically and collapse into one row.
+    assert len(rows) == 3
+
+
 def test_print_non_standard_annotation_failed_checks(builder):
     """
     Test that print_non_standard_annotation_failed_checks outputs correct TSV format

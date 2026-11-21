@@ -97,7 +97,7 @@ make clean-all  # Remove all target_* directories
 - Non-Standard Annotations - Count of annotations failing one or more checks
 - Multi-Evidence Annotations - Count of **all** annotations (standard **and** non-standard) with >1 evidence on any edge
 - Mixed Annotation Type - "Yes" if model has both standard and non-standard annotations
-- MF-causal->MF Edges - Count of causal edges between molecular functions (in non-standard)
+- MF-causal->MF Edges - Count of causal MF→MF **links** in non-standard annotations: explicit causal edges (RO:0002418 family, MF→MF) **plus** implicit MF→chemical→MF chains (`MF1 ─has_output→ M ←has_input─ MF2` on a shared molecule individual; gocam-py `IMPLICIT_CAUSAL_ASSOCIATION_CHAINS`). Counts links, not the edges composing them — a chain is ≥2 edges but 1 link (e.g. `6348a65d00001281` = 2)
 - Edges w/o Evidence - Count of edges (OWL axioms with GO-CAM relations) that have no `lego:evidence` triple
 - Model State - Model state from `http://geneontology.org/lego/modelstate` (e.g., "production", "development")
 - Groups - Pipe-separated list of contributing groups from `http://purl.org/pav/providedBy` (resolved to labels if `--groups-yaml` provided, e.g., "MGI", "ZFIN", "SGD"). Read from the model (Ontology) node when present; for models that record `providedBy` only on statements/evidence/axioms (no model-level triple, e.g. MGI_MGI_104518), `get_groups()` falls back to the distinct `providedBy` values found anywhere in the graph, so the column is populated rather than blank
@@ -238,6 +238,10 @@ When writing implementation plans, use the template at `docs/plans/PLAN-TEMPLATE
 - Represents a connected component of edges forming a single annotation unit
 - Contains a dictionary of edges (keyed by bnode ID) and a set of individuals
 - Edges are connected via their source/target URIs to form annotation graphs
+- `mf_causal_links`: list of `MfCausalLink` (default `[]`), set by the `mf_causal_mf` check from `find_mf_causal_links()`; the stats report's `MF-causal->MF Edges` sums its length over non-standard annotations
+
+**MfCausalLink** (frozen dataclass, `src/gocam_unwinder/gocam_ttl.py`)
+- One causal MF→MF connection: `kind` (`"explicit"` | `"implicit"`), `source_uri` / `target_uri` (upstream / downstream MF individuals), `via` (explicit: relation URI; implicit: shared molecule individual URI), `bnode_ids` (frozenset of composing edge bnode IDs — 1 for explicit, ≥2 for implicit)
 
 **StandardAnnotationEdge** (`src/gocam_unwinder/gocam_ttl.py:22-41`)
 - Represents a single RDF axiom (blank node) with:
@@ -256,6 +260,7 @@ When writing implementation plans, use the template at `docs/plans/PLAN-TEMPLATE
 - Class constants:
   - `GP_NAMESPACE_KEYS`: Allowlist of gene-product namespace keys (mgi, sgd, uniprot, etc.)
   - `CAUSALLY_UPSTREAM_OF_OR_WITHIN`: Root URI for the causal relation family (RO:0002418)
+  - `IMPLICIT_CAUSAL_UPSTREAM_RELATIONS` / `IMPLICIT_CAUSAL_DOWNSTREAM_RELATIONS`: frozensets of full OBO PURLs for implicit MF→chemical→MF chains — upstream `has_output` RO:0002234, `has_primary_output` RO:0004008; downstream `has_input` RO:0002233, `has_primary_input` RO:0004009, `has_small_molecule_regulator/activator/inhibitor` RO:0012000/1/2. Their full cross product is exactly gocam-py's `IMPLICIT_CAUSAL_ASSOCIATION_CHAINS` (`src/gocam/utils.py`). Fixed IRIs — not derived from RO
   - `ACTS_UPSTREAM_OF_OR_WITHIN`: Root URI for the acts-upstream family (RO:0002264), used for checks #4 and #5
   - `ROOT_GO_TERMS`: Set of the three GO aspect root PURLs (MF GO:0003674, BP GO:0008150, CC GO:0005575)
   - `ANATOMY_NAMESPACE_KEYS`: Set of anatomy-ontology namespace keys (cl, uberon, emapa, wbbt, fbbt, zfa, ma, po)
@@ -267,6 +272,7 @@ When writing implementation plans, use the template at `docs/plans/PLAN-TEMPLATE
   - `uri_is_biological_process()`: Checks if a URI is a biological process using GoAspector
   - `uri_is_cellular_component()`: Checks if a URI is a cellular component using GoAspector
   - `uri_is_causal_relation()`: Checks if a URI is a causal relation (descendant of RO:0002418)
+  - `find_mf_causal_links(annot)`: Returns the annotation's causal MF→MF links as a sorted `List[MfCausalLink]` (by kind, source, via, target). **Explicit**: one link per edge whose relation is in the RO:0002418 family with MF source and target types (`uri_is_molecular_function`); only when RO is loaded (`self.causal_relations` non-empty). **Implicit**: an MF-sourced upstream edge and an MF-sourced downstream edge (the `IMPLICIT_CAUSAL_*` sets) targeting the **same molecule individual** (never matched by CHEBI class), from different MF individuals (self-loops excluded); one link per distinct `(MF1, molecule, MF2)`, its `bnode_ids` the union of the composing edges. Not RO-gated. No `enabled_by` requirement (unlike gocam-py, matching the explicit check). Called by the `mf_causal_mf` check
   - `_gene_product_namespace_key()`: Maps an entity type URI to a gene-product namespace key (e.g. `http://identifiers.org/mgi/...` → `mgi`, the compact form `http://identifiers.org/PomBase:...` → `pombase`, ComplexPortal host URLs → `complexportal`, `obo/PR_...` → `pr`), or `None`. Used with the `GP_NAMESPACE_KEYS` class constant (allowlist) to identify gene products in the `invalid_gp_mf_relation` check
   - `_go_aspect()`: Returns `"MF"` | `"BP"` | `"CC"` | `None` for an individual's type node; MF resolution is `owl:complementOf`-aware via `_resolve_mf_type()`
   - `_is_root_go_term()`: Returns `True` if the type node is one of the three GO aspect root terms
@@ -353,10 +359,11 @@ Each `StandardAnnotation` has a `failed_checks` attribute:
    - This prevents complex pathway models from being classified as standard annotations
    - Previously named `multiple_mf_part_of`; broadened to cover all standard MF→BP relation types
 
-3. **Causal relation edges between two molecular function nodes** (`mf_causal_mf`, requires RO ontology):
-   - If an RO ontology file is provided, filters out annotations containing causal relation edges (descendants of RO:0002418 "causally upstream of or within") where both source and target are molecular functions
-   - When failed, only the MF-causal->MF edges are recorded
-   - Causal relations include: directly positively regulates (RO:0002629), directly negatively regulates (RO:0002630), etc.
+3. **Causal connections between two molecular function nodes** (`mf_causal_mf`; explicit part requires RO ontology):
+   - Computed by `find_mf_causal_links()`; the links are stored on `StandardAnnotation.mf_causal_links`
+   - **Explicit** (only when an RO ontology is provided): causal relation edges (descendants of RO:0002418 "causally upstream of or within") where both source and target are molecular functions. Causal relations include: directly positively regulates (RO:0002629), directly negatively regulates (RO:0002630), etc.
+   - **Implicit** (always, no RO needed): molecule-mediated chains `MF1 ─P1→ M ←P2─ MF2` on the **same molecule individual** `M`, `MF1 ≠ MF2`, with `P1` ∈ {`has_output`, `has_primary_output`} and `P2` ∈ {`has_input`, `has_primary_input`, `has_small_molecule_regulator/activator/inhibitor`} — gocam-py's `IMPLICIT_CAUSAL_ASSOCIATION_CHAINS`. Same CHEBI class on different individuals does not form a chain
+   - When failed, the edges composing every link are recorded (one edge per explicit link; the output and input edge(s) per implicit chain)
    - This prevents MF-to-MF causal chains from being classified as standard annotations
 
 4. **Edges without evidence** (`edge_without_evidence`):
@@ -540,6 +547,10 @@ Tests use real GO-CAM model examples in `resources/test/`:
   - Used by `test_modelstate_prefers_delete_when_multivalued`: `get_modelstate()` returns `"delete"` regardless of rdflib's object iteration order, so the model is caught by the `modelstate == "delete"` skip
 - **no_gp_at_all_example.ttl**: Synthetic model with two annotations: one (`root-MF─is_active_in→GO:0005634`) with no gene product anywhere in its subgraph, and one (`MF(GO:0004672)─enabled_by→MGI-GP`) that has a gene product
   - Used by `test_no_gp_at_all_flags_gp_less_annotation`, `test_no_gp_at_all_in_check_names`, and `test_no_gp_at_all_in_criteria_report`: the GP-less annotation is flagged `no_gp_at_all` (all edges recorded) and non-standard, the GP-bearing one passes; `no_gp_at_all` is in `CHECK_NAMES` but not `NESTING_ATTRIBUTABLE_CHECKS` and appears in the criteria TSV
+- **6348a65d00001281.ttl**: Real mouse "pyruvate metabolic process 1" model (copied from noctua-models rev `aa4ba62d352a`). No explicit RO causal edges; its activities are connected only by implicit chains: fumarate hydratase (`…1368`, GO:0004333) `─has_primary_output→` two malate individuals (`67b1629100004299`, `67b1629100004321`, both CHEBI:15589), consumed via `has_primary_input` by malic enzyme NAD+ (`…1372`) and NADP+ (`…1373`) respectively. Pyruvate (`…4343`) is output by three MFs but consumed by none, and oxaloacetate is input only — neither forms a chain
+  - Used by `test_mf_causal_mf_flags_implicit_chains_real_model`, `test_compute_model_stats_counts_implicit_causal_links`, and `test_criteria_report_includes_implicit_chain_edges`: 4 edges flagged `mf_causal_mf`, 2 implicit links, `MF-causal->MF Edges == 2`
+- **implicit_causal_chain_example.ttl**: Synthetic model of six independent subgraphs (MFs GO:0004333 / GO:0004471, chemical CHEBI:15589, edges without evidence) exercising implicit-chain edge cases: **A** `has_output`→`has_small_molecule_activator` (1 link); **B** same CHEBI class on *different* individuals (0 links); **C** self-loop — one MF with input and output on the same molecule (0 links); **D** explicit `directly_positively_regulates` + implicit `has_primary_output`/`has_primary_input` chain between the same MF pair (2 links); **E** one consumer using the molecule via `has_input` and `has_small_molecule_inhibitor` (1 link, 3 edges); **F** fan-out, one producer and two consumers (2 links, 3 edges)
+  - Used by `test_find_mf_causal_links_synthetic`, `test_find_mf_causal_links_no_link`, `test_implicit_chains_detected_without_ro`, and `test_compute_model_stats_counts_implicit_causal_links` (model total 6 links)
 
 The test requires the GO ontology file at `target/go_20250601.json` (downloaded via Makefile). The MF-causal->MF test also requires `resources/test/ro_20250723.owl`.
 
@@ -554,7 +565,15 @@ The test requires the GO ontology file at `target/go_20250601.json` (downloaded 
   - RO causal relations are loaded from the RO ontology
   - RO:0002629 (directly positively regulates) is recognized as a causal relation
   - Annotations with MF-causal->MF edges are filtered out as non-standard
-  - Filtering only applies when RO ontology is provided
+  - Explicit-edge filtering only applies when RO ontology is provided
+- `test_mf_causal_mf_flags_implicit_chains_real_model()`: On 6348a65d00001281.ttl, verifies `failed_checks["mf_causal_mf"]` is exactly the 4 chain edges (2 fumarate-hydratase `has_primary_output` + 2 malic-enzyme `has_primary_input`) — pyruvate outputs and the oxaloacetate input are not flagged — and that `mf_causal_links` holds the 2 implicit `(MF1, malate individual, MF2)` links
+- `test_find_mf_causal_links_synthetic()`: Parametrized over implicit_causal_chain_example.ttl subgraphs A/D/E/F — asserts the link count, link kinds (D: `["explicit", "implicit"]`), flagged-bnode count, and that the annotation is non-standard
+- `test_find_mf_causal_links_no_link()`: Parametrized over subgraphs B (same CHEBI class, different individuals) and C (self-loop) — no links and no `mf_causal_mf` failure
+- `test_implicit_chains_detected_without_ro()`: With `causal_relations` monkeypatched empty (no RO), subgraph D yields only its implicit link and flags only the two chain edges — explicit detection is RO-gated, implicit is not
+- `test_standard_annotation_default_mf_causal_links()`: A fresh `StandardAnnotation()` exposes `mf_causal_links == []`
+- `test_compute_model_stats_counts_implicit_causal_links()`: `mf_causal_edge_count` counts links — 2 for 6348a65d00001281 (not its 4 flagged edges) and 6 for implicit_causal_chain_example.ttl (A1 + D2 + E1 + F2)
+- `test_compute_model_stats_explicit_only_count_unchanged()`: Regression on 5b318d0900000481.ttl (explicit causal edges, no chains) — `mf_causal_edge_count` equals the old flagged-bnode count
+- `test_criteria_report_includes_implicit_chain_edges()`: The criteria TSV for 6348a65d00001281 has `mf_causal_mf` rows for `has primary output` / `has primary input` — 3 rows, because the TSV dedups on resolved labels and fumarate hydratase's two output edges (both → CHEBI:15589) collapse into one
 - `test_print_non_standard_annotation_failed_checks()`: Tests TSV report output, verifies that:
   - Output has correct 6-column TSV format (model ID, title, reason, source, predicate, object)
   - Failure reasons are valid check names
