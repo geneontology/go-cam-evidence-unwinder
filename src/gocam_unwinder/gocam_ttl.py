@@ -215,7 +215,7 @@ class ModelStats:
     non_standard_count: int
     multi_evidence_count: int            # std + non-std
     mixed_annotation_type: bool
-    mf_causal_edge_count: int            # "MF-causal->MF Edges" (EDGE count)
+    mf_causal_edge_count: int            # "MF-causal->MF Edges" (causal LINK count: explicit edges + implicit chains)
     no_evidence_edge_count: int
     modelstate: Optional[str]
     groups: List[str]                    # already resolved to labels
@@ -283,11 +283,24 @@ class StandardAnnotationEdge:
         # self.provided_by = provided_by
 
 
+@dataclass(frozen=True)
+class MfCausalLink:
+    """One causal MF->MF connection within an annotation (see
+    GoCamGraphBuilder.find_mf_causal_links). The "MF-causal->MF Edges" stats
+    column counts these links, not the edges that compose them."""
+    kind: str             # "explicit" (RO:0002418-family edge) | "implicit" (MF->chemical->MF chain)
+    source_uri: URIRef    # upstream MF individual
+    target_uri: URIRef    # downstream MF individual
+    via: URIRef           # explicit: relation URI; implicit: shared molecule individual URI
+    bnode_ids: frozenset  # bnode IDs of the edges composing the link (1 explicit; >=2 implicit)
+
+
 class StandardAnnotation:
     def __init__(self):
         self.edges = {}  # keyed by bnodeID
         self.individuals = set()
         self.failed_checks = None
+        self.mf_causal_links = []  # List[MfCausalLink], set by the mf_causal_mf check
 
     def add_edge(self, edge: StandardAnnotationEdge):
         self.edges[edge.bnode_id] = edge
@@ -925,6 +938,23 @@ class GoCamGraphBuilder:
     # URI for the root causal relation
     CAUSALLY_UPSTREAM_OF_OR_WITHIN = "http://purl.obolibrary.org/obo/RO_0002418"
 
+    # Implicit (molecule-mediated) causal chains between activities:
+    #   MF1 -UPSTREAM-> M <-DOWNSTREAM- MF2   (same molecule *individual* M)
+    # Mirrors gocam-py IMPLICIT_CAUSAL_ASSOCIATION_CHAINS (src/gocam/utils.py),
+    # which is exactly the full cross product of these two sets. Fixed IRIs, so
+    # detection does not need the RO ontology.
+    IMPLICIT_CAUSAL_UPSTREAM_RELATIONS = frozenset({
+        "http://purl.obolibrary.org/obo/RO_0002234",  # has output
+        "http://purl.obolibrary.org/obo/RO_0004008",  # has primary output
+    })
+    IMPLICIT_CAUSAL_DOWNSTREAM_RELATIONS = frozenset({
+        "http://purl.obolibrary.org/obo/RO_0002233",  # has input
+        "http://purl.obolibrary.org/obo/RO_0004009",  # has primary input
+        "http://purl.obolibrary.org/obo/RO_0012000",  # has small molecule regulator
+        "http://purl.obolibrary.org/obo/RO_0012001",  # has small molecule activator
+        "http://purl.obolibrary.org/obo/RO_0012002",  # has small molecule inhibitor
+    })
+
     # Gene-product identifier namespaces, keyed by the identifiers.org path
     # segment (http://identifiers.org/{key}/{id}). Sourced from the mod_id_space
     # values in go-site metadata/goex.yaml, plus protein complexes (ComplexPortal)
@@ -1046,6 +1076,54 @@ class GoCamGraphBuilder:
         Check if the URI refers to a causal relation (descendant of causally_upstream_of_or_within).
         """
         return str(uri) in self.causal_relations
+
+    def find_mf_causal_links(self, annot: "StandardAnnotation") -> List[MfCausalLink]:
+        """
+        Return every causal MF->MF link in the annotation, sorted by
+        (kind, source, via, target):
+
+        - explicit: an edge whose relation is in the causally_upstream_of_or_within
+          (RO:0002418) family with MF source and MF target types. Requires the RO
+          ontology (skipped when self.causal_relations is empty). One link per edge.
+        - implicit: MF1 -has_(primary_)output-> M and MF2 -<downstream>-> M on the
+          same molecule *individual* M, MF1 != MF2 (IMPLICIT_CAUSAL_* relation
+          sets). Not RO-gated. One link per distinct (MF1, M, MF2); its bnode_ids
+          hold every edge composing it.
+        """
+        links = []
+        if self.causal_relations:
+            for edge in annot.edges.values():
+                if (self.uri_is_causal_relation(edge.property_uri)
+                        and self.uri_is_molecular_function(edge.source_type)
+                        and self.uri_is_molecular_function(edge.target_type)):
+                    links.append(MfCausalLink("explicit", edge.source_uri, edge.target_uri,
+                                              edge.property_uri, frozenset({edge.bnode_id})))
+
+        # molecule individual -> MF-sourced producer / consumer edges
+        producers, consumers = {}, {}
+        for edge in annot.edges.values():
+            prop = str(edge.property_uri)
+            if prop in self.IMPLICIT_CAUSAL_UPSTREAM_RELATIONS:
+                index = producers
+            elif prop in self.IMPLICIT_CAUSAL_DOWNSTREAM_RELATIONS:
+                index = consumers
+            else:
+                continue
+            if self.uri_is_molecular_function(edge.source_type):
+                index.setdefault(edge.target_uri, []).append(edge)
+
+        chains = {}  # (MF1, molecule, MF2) -> set of composing bnode ids
+        for molecule, out_edges in producers.items():
+            for out_edge in out_edges:
+                for in_edge in consumers.get(molecule, []):
+                    if in_edge.source_uri == out_edge.source_uri:
+                        continue  # self-loop: input and output of the same activity
+                    key = (out_edge.source_uri, molecule, in_edge.source_uri)
+                    chains.setdefault(key, set()).update({out_edge.bnode_id, in_edge.bnode_id})
+        for (mf1, molecule, mf2), bnode_ids in chains.items():
+            links.append(MfCausalLink("implicit", mf1, mf2, molecule, frozenset(bnode_ids)))
+
+        return sorted(links, key=lambda l: (l.kind, str(l.source_uri), str(l.via), str(l.target_uri)))
 
     def uri_is_molecular_function(self, uri: URIRef):
         """
@@ -1633,8 +1711,9 @@ class GoCamGraphBuilder:
                             if label and not label.startswith("http") and ":" not in label:
                                 multi_ev_terms.add(label)
         nonstd_multi = sum(1 for a in nonstd if a.has_muliple_evidence())
-        mf_causal_edges = sum(len(a.failed_checks.get("mf_causal_mf", set()))
-                              for a in nonstd)
+        # causal LINKS (explicit edges + implicit chains), not composing edges;
+        # any annotation with a link fails mf_causal_mf, so nonstd is complete
+        mf_causal_edges = sum(len(a.mf_causal_links) for a in nonstd)
         no_ev_edges = sum(1 for a in all_annots
                           for e in a.edges.values() if not e.evidence_uris)
 
@@ -1732,17 +1811,16 @@ class GoCamGraphBuilder:
             if len(mf_bp_edges) > 1:
                 failed_checks["multiple_mf_bp"] = {e.bnode_id for e in mf_bp_edges}
 
-            # Check 3: Causal relation edge between two molecular function nodes
-            # If RO ontology was provided and causal relations were loaded
-            if self.causal_relations:
-                for edge in std_annot.edges.values():
-                    if (self.uri_is_causal_relation(edge.property_uri) and
-                            self.uri_is_molecular_function(edge.source_type) and
-                            self.uri_is_molecular_function(edge.target_type)):
-                        # Uh oh, start reporting the failure
-                        if "mf_causal_mf" not in failed_checks:
-                            failed_checks["mf_causal_mf"] = set()
-                        failed_checks["mf_causal_mf"].add(edge.bnode_id)
+            # Check 3: Causal connection between two molecular function nodes --
+            # explicit RO:0002418-family MF->MF edges (only when the RO ontology is
+            # loaded) and implicit MF->chemical->MF chains (gocam-py
+            # IMPLICIT_CAUSAL_ASSOCIATION_CHAINS; not RO-gated). Every edge composing
+            # a link is recorded; the links themselves are kept on the annotation
+            # so the stats report can count links rather than edges.
+            std_annot.mf_causal_links = self.find_mf_causal_links(std_annot)
+            if std_annot.mf_causal_links:
+                failed_checks["mf_causal_mf"] = set().union(
+                    *(link.bnode_ids for link in std_annot.mf_causal_links))
 
             # Check 4: Edges without evidence
             for edge in std_annot.edges.values():
