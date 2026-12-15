@@ -24,6 +24,15 @@ SKIP_LIST ?=
 #        make pipeline SPLIT_EVIDENCE=1    (enable, default)
 SPLIT_EVIDENCE ?= 1
 
+# Reporting only: pass --reference-only-evidence so inconsistent_evidence fires only
+# when the evidence reference (dc:source, e.g. PMID) differs across edges. Affects
+# only the `non_std` target, which then runs its own report-only pass (the CLI
+# forbids combining it with --split-evidence) and writes the remainders, stats, and
+# criteria-failure reports under their usual names, replacing any models_split
+# versions from that day.
+# Usage: make non_std REFERENCE_ONLY_EVIDENCE=1
+REFERENCE_ONLY_EVIDENCE ?=
+
 # Output directories and files
 MODELS_SPLIT := $(TARGET_DIR)/models_split
 MODELS_SPLIT_ORIG := $(TARGET_DIR)/models_split_orig
@@ -38,6 +47,7 @@ REPORT_FILE := $(TARGET_DIR)/noctua_models_graph_counts_$(DATE).tsv
 CRITERIA_FAIL_REPORT := $(TARGET_DIR)/models_split_criteria_failures_$(DATE).tsv
 DATE_CHANGE_REPORT := $(TARGET_DIR)/date_changes_$(DATE).tsv
 NON_STD_REPORT := $(TARGET_DIR)/remainders_report_$(DATE).tsv
+NON_STD_LOG := $(TARGET_DIR)/remainders_report_$(DATE).log
 MODELS_NESTED_FIXED := $(TARGET_DIR)/models_nested_fixed
 NESTED_FIX_REPORT := $(TARGET_DIR)/nested_fixes_$(DATE).tsv
 NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
@@ -171,9 +181,34 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 
 # Remainders + extended stats are now emitted by the single $(MODELS_SPLIT) run
 # (gocam_ttl.py --remainders-report). `non_std` is kept as a convenience alias.
+# With REFERENCE_ONLY_EVIDENCE set it instead runs a separate report-only pass
+# (no --split-evidence, no model output) with --reference-only-evidence, writing
+# the remainders, stats, and criteria-failure reports to their usual paths. The recipe hangs off the
+# phony target itself (not a file target) so it always runs, even when
+# models_split already produced those files today -- and overwrites them.
 .PHONY: non_std
+ifneq ($(REFERENCE_ONLY_EVIDENCE),)
+non_std: $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
+	mkdir -p $(TARGET_DIR)
+	set -o pipefail; python3 src/gocam_unwinder/gocam_ttl.py \
+		-d $(MODELS_DIR) \
+		-o $(GO_ONTOLOGY) \
+		-r $(RO_ONTOLOGY) \
+		--groups-yaml $(GROUPS_YAML) \
+		--skip-prefix SYNGO \
+		--skip-prefix R-HSA \
+		--skip-prefix YeastPathways \
+		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
+		--reference-only-evidence \
+		--report-file $(REPORT_FILE) \
+		--criteria-fail-report $(CRITERIA_FAIL_REPORT) \
+		--remainders-report $(NON_STD_REPORT) \
+		| tee $(NON_STD_LOG)
+	@echo "Reference-only remainders report written to $(NON_STD_REPORT) (stats: $(REPORT_FILE), criteria failures: $(CRITERIA_FAIL_REPORT))"
+else
 non_std: $(MODELS_SPLIT)
 	@echo "Remainders report written to $(NON_STD_REPORT)"
+endif
 
 # Fix nested anatomy extensions: de-nest anatomy targets onto the annotation's
 # primary term. This is an INDEPENDENT transformation of the source models -- it
