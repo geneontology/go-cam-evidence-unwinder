@@ -51,6 +51,12 @@ NON_STD_LOG := $(TARGET_DIR)/remainders_report_$(DATE).log
 MODELS_NESTED_FIXED := $(TARGET_DIR)/models_nested_fixed
 NESTED_FIX_REPORT := $(TARGET_DIR)/nested_fixes_$(DATE).tsv
 NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
+# Issue #30: the whole (unsplit) $(MODELS_DIR) corpus in one journal + one GPAD per model
+BLAZEGRAPH_FULL := $(TARGET_DIR)/blazegraph-full.jnl
+GPAD_EXPORT_FULL := $(TARGET_DIR)/gpad_export_full
+
+# Java heap for minerva-cli in the gpad_export_full targets
+MINERVA_CLI_MEMORY ?= 12G
 
 # Google Drive folder for published report sheets (override on the CLI if needed)
 GDRIVE_FOLDER_ID ?= 1ORulffGbEQANu8-jViGJaFn-mPMpQRfs
@@ -242,6 +248,43 @@ $(MODELS_NESTED_FIXED): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 .PHONY: fix_nested_anatomy
 fix_nested_anatomy: $(MODELS_NESTED_FIXED)
 	@echo "Nested anatomy fixes written to $(MODELS_NESTED_FIXED)/ (report: $(NESTED_FIX_REPORT))"
+
+# Issue #30: load EVERY model in $(MODELS_DIR) (original, unsplit) into one Blazegraph
+# journal and export one GPAD per model, named <model-id>.gpad. Unlike the dev/prod
+# journals above, this does not go through models_split. Use a minerva-cli built from
+# minerva's dev branch: it writes GPAD 2.0, while master still writes 1.1.
+# Each step builds into a .tmp path and renames it only on success, so an interrupted
+# run leaves no partial journal or export dir that make would treat as up to date.
+# Paths go through abspath because the recipes cd into $(MINERVA_CLI_DIR).
+$(BLAZEGRAPH_FULL):
+	mkdir -p $(TARGET_DIR)
+	rm -f $@ $@.tmp
+	cd $(MINERVA_CLI_DIR) && \
+	MINERVA_CLI_MEMORY=$(MINERVA_CLI_MEMORY) bin/minerva-cli.sh \
+		--import-owl-models \
+		-j $(abspath $@.tmp) \
+		-f $(abspath $(MODELS_DIR))
+	mv $@.tmp $@
+
+$(GPAD_EXPORT_FULL): $(BLAZEGRAPH_FULL)
+	rm -rf $@ $@.tmp
+	mkdir -p $@.tmp
+	cd $(MINERVA_CLI_DIR) && \
+	MINERVA_CLI_MEMORY=$(MINERVA_CLI_MEMORY) bin/minerva-cli.sh \
+		--lego-to-gpad-sparql \
+		-i $(abspath $(BLAZEGRAPH_FULL)) \
+		-ontojournal $(abspath $(LEGO_JOURNAL)) \
+		--gpad-output $(abspath $@.tmp)
+	mv $@.tmp $@
+
+.PHONY: gpad_export_full
+gpad_export_full: $(GPAD_EXPORT_FULL)
+	@echo "GPADs for all models in $(MODELS_DIR) written to $(GPAD_EXPORT_FULL)/"
+
+# Print a make variable, e.g. `make -s print-REPORT_FILE DATE=20261214`. Lets
+# scripts reuse the paths defined here instead of copying them.
+print-%:
+	@echo '$($*)'
 
 # Publish whichever of the four reports exist in $(TARGET_DIR) to Google Drive as
 # Sheets via tsv2sheet. Push-only: does not build the reports. Missing reports are

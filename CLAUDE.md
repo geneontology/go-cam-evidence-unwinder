@@ -65,6 +65,15 @@ make target_$(date +%Y%m%d)/gpad_diff.txt          # Step 6: GPAD diff
 make non_std                                       # Convenience alias: remainders report is produced by the single gocam_ttl.py run (already emitted by models_split/fix_nested_anatomy)
 make non_std REFERENCE_ONLY_EVIDENCE=1             # Separate report-only pass with --reference-only-evidence (no splitting); overwrites today's remainders, stats, and criteria-failure reports
 make fix_nested_anatomy                            # De-nest anatomy extensions -> target_YYYYMMDD/models_nested_fixed/
+make gpad_export_full                              # Issue #30: ALL of $(MODELS_DIR), unsplit -> blazegraph-full.jnl -> gpad_export_full/<model-id>.gpad (minerva dev = GPAD 2.0)
+make -s print-REPORT_FILE DATE=20261214            # Print any Makefile variable (used by scripts to reuse paths)
+
+# Issue #30 points 2+3: reports, full-corpus GPAD export, then select the SAE models
+# (groups MGI/SGD/WB/Xenbase/ZFIN [+GO Central], 0 MF-causal->MF links; ZFIN-only
+# models exempt from the MF->MF rule) and copy their GPADs to target_YYYYMMDD/gpad_sae/.
+# Checks pre/postconditions (minerva on dev with a fresh jar, GPAD 2.0 headers, ...);
+# settings and outputs are documented in the script header.
+./export_sae_gpads.sh /path/to/noctua-models/models
 
 # Clean up
 make clean      # Remove today's target directory
@@ -84,6 +93,8 @@ make clean-all  # Remove all target_* directories
 - `gpad_export_dev.gpad` - GPAD export from split models
 - `gpad_export_prod.gpad` - GPAD export from original models
 - `gpad_diff.txt` - Diff between prod and dev GPADs
+- `blazegraph-full.jnl`, `gpad_export_full/` - Issue #30: every model in `MODELS_DIR` (unsplit) and one GPAD per model (`make gpad_export_full`)
+- `gpad_sae/`, `sae_model_ids_YYYYMMDD.txt`, `sae_models_YYYYMMDD.tsv`, `sae_excluded_YYYYMMDD.tsv`, `sae_gpad_missing_YYYYMMDD.txt`, `sae_gpad_header_only_YYYYMMDD.txt`, `sae_gpad_export_provenance.txt` - Issue #30 selection outputs (`export_sae_gpads.sh`)
 - `noctua_models_graph_counts_YYYYMMDD.tsv` - Statistics report (`--report-file`; **extended by default** — see below; use `--basic-report` for the 11 base columns only)
 - `models_split_criteria_failures_YYYYMMDD.tsv` - Criteria failure report
 - `remainders_report_YYYYMMDD.tsv` - Bucketed remainders report (`--remainders-report`; nested-extension / multi-MF-BP / ECO-differs triage)
