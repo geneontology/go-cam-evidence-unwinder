@@ -36,6 +36,10 @@ parser.add_argument('--fix-nested-anatomy', action='store_true',
 parser.add_argument('--nested-fix-report', help="Output TSV file for the nested-anatomy fix report (one row per rewritten edge)")
 parser.add_argument('--no-label-api', action='store_true',
                     help="Disable OLS API fallback for resolving non-GO/RO term labels (enabled by default)")
+parser.add_argument('--reference-only-evidence', action='store_true',
+                    help="Reporting only: flag inconsistent_evidence only when the evidence "
+                         "reference (dc:source, e.g. PMID) differs across edges, ignoring ECO, "
+                         "contributor, and other evidence metadata. Cannot be combined with --split-evidence.")
 
 GOCAM_RELATIONS = [str(r) for r in relations.__relation_label_lookup.values()]
 
@@ -353,13 +357,24 @@ class GoCamGraph:
     def write_ttl(self, filename):
         self.g.serialize(destination=filename, format='ttl')
 
-    def get_evidence_metadata(self, evidence_uri):
+    def get_evidence_metadata(self, evidence_uri, reference_only=False):
         """
         Extract metadata for an evidence individual as a hashable tuple.
         This creates a signature that can identify equivalent evidence across edges.
         Excludes date predicates (dc:date, dcterms:created, dcterms:dateAccepted) so that
         evidence differing only in dates can be grouped together.
+
+        reference_only=True reduces the signature to the dc:source values (the
+        PMID / GO_REF reference) alone, so evidence differing only in ECO type,
+        contributor, providedBy, comment, or evidence-with matches. Evidence with
+        no dc:source yields (). Used only by the --reference-only-evidence
+        consistency check -- never for splitting.
         """
+        source_pred = rdflib.DC.source
+        if reference_only:
+            values = sorted([str(obj) for obj in self.g.objects(evidence_uri, source_pred)])
+            return ((str(source_pred), tuple(values)),) if values else ()
+
         date_predicates = {
             rdflib.namespace.DC.date,
             rdflib.namespace.DCTERMS.created,
@@ -382,20 +397,23 @@ class GoCamGraph:
             metadata.append((str(evidence_with_pred), tuple(values)))
 
         # Include source predicate
-        source_pred = rdflib.DC.source
         values = sorted([str(obj) for obj in self.g.objects(evidence_uri, source_pred)])
         if values:
             metadata.append((str(source_pred), tuple(values)))
 
         return tuple(sorted(metadata))
 
-    def group_evidence_by_metadata(self, std_annot: StandardAnnotation):
+    def group_evidence_by_metadata(self, std_annot: StandardAnnotation, reference_only=False):
         """
         Group evidence URIs across all edges in a standard annotation by their metadata.
 
         For MOD imports, evidence on different edges often share identical metadata
         (dates, contributors, sources). These represent the same "evidence event" and
         should be grouped together when splitting.
+
+        reference_only=True groups on dc:source alone (see get_evidence_metadata).
+        The split path never passes it: a reference-only group can hold two
+        evidence from the same edge, which would defeat one-evidence-per-edge.
 
         Returns: dict mapping group_index -> dict of edge_bnode_id -> list of evidence_uris
 
@@ -412,7 +430,8 @@ class GoCamGraph:
         for edge in std_annot.edges.values():
             for evidence_uri in edge.evidence_uris:
                 if evidence_uri not in evidence_to_metadata:
-                    evidence_to_metadata[evidence_uri] = self.get_evidence_metadata(evidence_uri)
+                    evidence_to_metadata[evidence_uri] = self.get_evidence_metadata(
+                        evidence_uri, reference_only=reference_only)
 
         # Group evidence URIs by their metadata signature
         metadata_to_evidence = {}
@@ -906,7 +925,7 @@ class GoCamGraph:
             related_edges.extend(self.find_related_edges(next_edge, visited_bnodes))
         return related_edges
 
-    def has_consistent_evidence_across_edges(self, sa: StandardAnnotation):
+    def has_consistent_evidence_across_edges(self, sa: StandardAnnotation, reference_only=False):
         """
         Check if all edges in a standard annotation have evidence with matching metadata.
 
@@ -915,6 +934,10 @@ class GoCamGraph:
         - If there are N edges and M evidence groups, each group should have evidence from all N edges
         - Evidence with identical metadata across different edges represents the same annotation event
 
+        reference_only=True (--reference-only-evidence) matches evidence on its
+        dc:source reference alone, so edges are inconsistent only when their
+        references differ.
+
         Returns: True if all edges have consistent evidence metadata, False otherwise
         """
         if len(sa.edges) <= 1:
@@ -922,7 +945,7 @@ class GoCamGraph:
             return True
 
         # Get evidence groups
-        evidence_groups = self.group_evidence_by_metadata(sa)
+        evidence_groups = self.group_evidence_by_metadata(sa, reference_only=reference_only)
 
         # Check if each evidence group has evidence from all edges
         num_edges = len(sa.edges)
@@ -1002,7 +1025,12 @@ class GoCamGraphBuilder:
     OLS4_MAX_CONSECUTIVE_FAILURES = 5  # disable API for the run after this many
 
     def __init__(self, ontology_path, ro_ontology_path=None, groups_yaml_path=None,
-                 resolve_labels_api=True):
+                 resolve_labels_api=True, reference_only_evidence=False):
+        # --reference-only-evidence: the inconsistent_evidence check compares
+        # evidence on dc:source only. Classification/reporting only -- splitting
+        # always groups on the full evidence signature.
+        self.reference_only_evidence = reference_only_evidence
+
         # Store and parse the GO ontology
         self.ontology = ontobio.ontol_factory.OntologyFactory().create(ontology_path)
         self.go_aspector = ontobio.util.go_utils.GoAspector(self.ontology)
@@ -1793,7 +1821,8 @@ class GoCamGraphBuilder:
             failed_checks = {}
 
             # Check 1: Evidence consistency - all edges must have matching evidence metadata
-            if not go_cam_graph.has_consistent_evidence_across_edges(std_annot):
+            if not go_cam_graph.has_consistent_evidence_across_edges(
+                    std_annot, reference_only=self.reference_only_evidence):
                 failed_checks["inconsistent_evidence"] = set()
                 # Every edge gets this failure
                 for edge_bnode_id in std_annot.edges.keys():
@@ -2071,6 +2100,12 @@ def main():
                      "one invocation; run them as separate passes with separate "
                      "--output-dir directories.")
 
+    # Reference-only matching can group two evidence from the same edge together,
+    # so a split under it would leave edges with >1 evidence. Reporting only.
+    if args.reference_only_evidence and args.split_evidence:
+        parser.error("--reference-only-evidence is for reporting only and cannot be "
+                     "combined with --split-evidence.")
+
     # Load model ID list if provided
     model_id_filter = None
     if args.pathway_id_list:
@@ -2092,7 +2127,8 @@ def main():
         )
 
     go_cam_graph_builder = GoCamGraphBuilder(args.ontology_filename, args.ro_filename, args.groups_yaml,
-                                             resolve_labels_api=not args.no_label_api)
+                                             resolve_labels_api=not args.no_label_api,
+                                             reference_only_evidence=args.reference_only_evidence)
 
     # Open report file if specified, otherwise use stdout
     report_file = None

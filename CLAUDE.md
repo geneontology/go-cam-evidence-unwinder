@@ -63,6 +63,7 @@ make target_$(date +%Y%m%d)/gpad_diff.txt          # Step 6: GPAD diff
 # Independent transformations of the source corpus (own output dirs, no conflict
 # with the split pipeline; run on their own)
 make non_std                                       # Convenience alias: remainders report is produced by the single gocam_ttl.py run (already emitted by models_split/fix_nested_anatomy)
+make non_std REFERENCE_ONLY_EVIDENCE=1             # Separate report-only pass with --reference-only-evidence (no splitting); overwrites today's remainders, stats, and criteria-failure reports
 make fix_nested_anatomy                            # De-nest anatomy extensions -> target_YYYYMMDD/models_nested_fixed/
 
 # Clean up
@@ -86,6 +87,7 @@ make clean-all  # Remove all target_* directories
 - `noctua_models_graph_counts_YYYYMMDD.tsv` - Statistics report (`--report-file`; **extended by default** — see below; use `--basic-report` for the 11 base columns only)
 - `models_split_criteria_failures_YYYYMMDD.tsv` - Criteria failure report
 - `remainders_report_YYYYMMDD.tsv` - Bucketed remainders report (`--remainders-report`; nested-extension / multi-MF-BP / ECO-differs triage)
+- `make non_std REFERENCE_ONLY_EVIDENCE=1` writes `remainders_report_YYYYMMDD.tsv`, `noctua_models_graph_counts_YYYYMMDD.tsv`, and `models_split_criteria_failures_YYYYMMDD.tsv` (same names as above) plus `remainders_report_YYYYMMDD.log`, from a separate report-only pass with `--reference-only-evidence` (`inconsistent_evidence` fires only when the evidence reference differs). Because the CLI forbids `--reference-only-evidence` with `--split-evidence`, `non_std` stops aliasing `models_split` when the variable is set and runs its own pass (no model output). The recipe is on the phony `non_std` target, so it always runs and **overwrites** any same-day `models_split` versions of those three reports (which `push-reports` would then publish)
 
 **Statistics report columns** (`--report-file`):
 
@@ -169,6 +171,17 @@ python src/gocam_unwinder/gocam_ttl.py \
   --report-file report.tsv \
   --basic-report
 
+# Reporting only: judge evidence consistency on the reference (dc:source, e.g. PMID)
+# alone, ignoring ECO / contributor / other evidence metadata. Combining with
+# --split-evidence is a hard error (the CLI exits with a message).
+python src/gocam_unwinder/gocam_ttl.py \
+  -d path/to/models/folder \
+  -o target/go_current.json \
+  -r target/ro_current.owl \
+  --reference-only-evidence \
+  --report-file report.tsv \
+  --remainders-report remainders.tsv
+
 # Fix nested anatomy extensions (de-nest anatomy targets onto the extension-start node)
 # Writes only the models that were changed to --output-dir; --nested-fix-report is optional.
 # Independent of --split-evidence — combining the two in one invocation is a hard error
@@ -192,6 +205,7 @@ python src/gocam_unwinder/gocam_ttl.py \
 | `--remainders-report PATH` | Bucketed non-standard/nested-extension triage | always |
 | `--date-change-report PATH` | Evidence date updates during splitting | only with `--split-evidence` |
 | `--nested-fix-report PATH` | Anatomy-extension rewrite/delete log (has an `Action` column) | only with `--fix-nested-anatomy` |
+| `--reference-only-evidence` | No new report — relaxes the `inconsistent_evidence` check (reference-only matching) for every classification-derived report | **not** with `--split-evidence` (hard error) |
 
 **`--fix-nested-anatomy` mode:** For each annotation, finds extension edges where **both** endpoints are anatomical structures (anatomy ontologies or GO cellular components) and whose source is not the lead-aspect primary GO term (i.e. genuinely *nested*, such as `BP ─occurs_in→ CL ─part_of→ EMAPA`). Each qualifying edge is then handled one of two ways, per `action`:
 
@@ -252,7 +266,7 @@ When writing implementation plans, use the template at `docs/plans/PLAN-TEMPLATE
 
 **GoCamGraphBuilder** (`src/gocam_unwinder/gocam_ttl.py:545-680`)
 - Factory class that parses GO-CAM models with GO ontology context
-- Constructor: `GoCamGraphBuilder(ontology_path, ro_ontology_path=None, groups_yaml_path=None)`
+- Constructor: `GoCamGraphBuilder(ontology_path, ro_ontology_path=None, groups_yaml_path=None, resolve_labels_api=True, reference_only_evidence=False)` — `reference_only_evidence` (stored as `self.reference_only_evidence`, set by `--reference-only-evidence`) makes the `inconsistent_evidence` check match evidence on `dc:source` only
 - Stores parsed ontologies and lookups for reuse:
   - `self.ontology`: GO ontology (via ontobio) for term lookups and MF classification
   - `self.ro_ontology`: RO ontology as rdflib.Graph (if provided) for causal relation hierarchy and labels
@@ -352,6 +366,7 @@ Each `StandardAnnotation` has a `failed_checks` attribute:
    - When failed, all edges in the annotation are recorded
    - **Passing example**: 2 edges with evidence [A, B] and [C, D], where metadata(A) == metadata(C) and metadata(B) == metadata(D) → 2 evidence groups, each with evidence from both edges
    - **Failing example**: 2 edges with evidence [A, B] and [C] → evidence group for A has no match from edge 2, inconsistent
+   - **`--reference-only-evidence` (reporting only):** the builder's `reference_only_evidence` setting is passed by `filter_out_non_std_annotations` as `reference_only=True` through `has_consistent_evidence_across_edges()` → `group_evidence_by_metadata()` → `get_evidence_metadata()`, whose signature is then just the sorted `dc:source` values (evidence with no `dc:source` → `()`, so it matches other source-less evidence). Edges are inconsistent only when their references differ; ECO type, contributor, `providedBy`, comment and `evidence-with` differences are ignored. The split path (`split_evidence_and_write_ttl`) never passes the setting, so splitting always groups on the full signature — a reference-only group can hold two evidence from one edge (same PMID, different ECO), which would defeat one-evidence-per-edge. The CLI additionally rejects `--reference-only-evidence` with `--split-evidence` (`parser.error`, checked before the ontology load)
 
 2. **Multiple MF→BP edges** (`multiple_mf_bp`):
    - Filters out annotations containing more than one MF→BP edge where the relation is in `part_of` (BFO:0000050) ∪ the `acts_upstream_of_or_within` (RO:0002264) family ∪ the `causally_upstream_of_or_within` (RO:0002418) family
@@ -551,6 +566,8 @@ Tests use real GO-CAM model examples in `resources/test/`:
   - Used by `test_mf_causal_mf_flags_implicit_chains_real_model`, `test_compute_model_stats_counts_implicit_causal_links`, and `test_criteria_report_includes_implicit_chain_edges`: 4 edges flagged `mf_causal_mf`, 2 implicit links, `MF-causal->MF Edges == 2`
 - **implicit_causal_chain_example.ttl**: Synthetic model of six independent subgraphs (MFs GO:0004333 / GO:0004471, chemical CHEBI:15589, edges without evidence) exercising implicit-chain edge cases: **A** `has_output`→`has_small_molecule_activator` (1 link); **B** same CHEBI class on *different* individuals (0 links); **C** self-loop — one MF with input and output on the same molecule (0 links); **D** explicit `directly_positively_regulates` + implicit `has_primary_output`/`has_primary_input` chain between the same MF pair (2 links); **E** one consumer using the molecule via `has_input` and `has_small_molecule_inhibitor` (1 link, 3 edges); **F** fan-out, one producer and two consumers (2 links, 3 edges)
   - Used by `test_find_mf_causal_links_synthetic`, `test_find_mf_causal_links_no_link`, `test_implicit_chains_detected_without_ro`, and `test_compute_model_stats_counts_implicit_causal_links` (model total 6 links)
+- **reference_only_evidence_example.ttl**: Synthetic model of five independent 2-edge annotations (`root-MF ─enabled_by→ MGI-GP`, `root-MF ─part_of→ GO:0006954`), differing only in their evidence: **A** ECO differs, same PMID; **B** contributor differs, same PMID; **C** PMID differs, same ECO; **D** the `enabled_by` edge carries two same-PMID evidence with different ECOs, the other edge one; **E** no `dc:source` on either edge, ECO differs. All five are `inconsistent_evidence` by default; with `--reference-only-evidence` only **C** stays non-standard
+  - Used by `test_get_evidence_metadata_reference_only`, `test_reference_only_evidence_classification`, `test_reference_only_evidence_does_not_change_split`, `test_reference_only_evidence_rejects_split_evidence`, and `test_reference_only_evidence_cli_report`
 
 The test requires the GO ontology file at `target/go_20250601.json` (downloaded via Makefile). The MF-causal->MF test also requires `resources/test/ro_20250723.owl`.
 
@@ -706,3 +723,8 @@ The test requires the GO ontology file at `target/go_20250601.json` (downloaded 
 - `test_main_callable()`: Tests that `gocam_ttl.main()` runs end-to-end on a single model and writes a TSV with a header row to `--report-file` (with `GoCamGraphBuilder` monkeypatched to the session builder)
 - `test_report_file_extended_by_default()`: Verifies `--report-file` writes the extended header (`ModelStats.extended_header()`) by default when no `--basic-report` flag is passed
 - `test_report_file_basic_with_flag()`: Verifies `--basic-report` switches `--report-file` back to the base 11-column header (`ModelStats.base_header()`)
+- `test_get_evidence_metadata_reference_only()`: Verifies `get_evidence_metadata(uri, reference_only=True)` on reference_only_evidence_example.ttl returns only the `dc:source` component (`(("…/dc/elements/1.1/source", ("PMID:1111",)),)`) and `()` for evidence with no `dc:source`
+- `test_reference_only_evidence_classification()`: Parametrized over subgraphs A–E × `reference_only_evidence` False/True (set on the session builder via `monkeypatch.setattr`) — by default all five are non-standard with `failed_checks == {"inconsistent_evidence"}`; reference-only makes A, B, D, E standard and leaves C (PMID differs) non-standard
+- `test_reference_only_evidence_does_not_change_split()`: With the builder in reference-only mode, subgraph D is standard, yet after `split_evidence_and_write_ttl()` its `enabled_by` axiom keeps exactly one of its two same-PMID evidence — splitting still groups on the full signature
+- `test_reference_only_evidence_rejects_split_evidence()`: `main()` with `--reference-only-evidence --split-evidence` exits with code 2, the argparse error line names both flags, and `GoCamGraphBuilder` is never constructed (fails fast)
+- `test_reference_only_evidence_cli_report()`: End-to-end `main()` with `--reference-only-evidence --basic-report --report-file`; the fake builder factory requires the `reference_only_evidence` kwarg, and the stats row reports 4 standard / 1 non-standard annotations

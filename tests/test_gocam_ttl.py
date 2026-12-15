@@ -2462,3 +2462,112 @@ def test_nested_fix_report_records_deletions(builder, tmp_path, monkeypatch):
                   "5c4605cc00000920", "5c4605cc00000923"):
         ev = rdflib.term.URIRef(MODEL_5C46_NS + ev_id)
         assert list(g.predicate_objects(ev)) == [], f"{ev_id} should be pruned"
+
+
+# --- --reference-only-evidence (evidence consistency judged on dc:source only) ---
+
+REF_ONLY_FIXTURE = "resources/test/reference_only_evidence_example.ttl"
+REF_ONLY_NS = "http://model.geneontology.org/reference_only_evidence_example/"
+LEGO_EVIDENCE = rdflib.URIRef("http://geneontology.org/lego/evidence")
+DC_SOURCE = "http://purl.org/dc/elements/1.1/source"
+
+
+def _ref_only_annot(gocam, subgraph):
+    """The annotation (standard or not) containing subgraph <subgraph>'s MF."""
+    mf = rdflib.URIRef(REF_ONLY_NS + "mf" + subgraph)
+    for annot in gocam.standard_annotations + gocam.non_standard_annotations:
+        if mf in annot.individuals:
+            return annot
+    raise AssertionError(f"no annotation contains {mf}")
+
+
+def test_get_evidence_metadata_reference_only(builder):
+    """reference_only=True reduces the evidence signature to its dc:source values
+    (ECO type, contributor, etc. dropped); evidence without dc:source -> ()."""
+    gocam = builder.parse_ttl(REF_ONLY_FIXTURE)
+    ev_a1 = rdflib.URIRef(REF_ONLY_NS + "evA1")
+    ev_e1 = rdflib.URIRef(REF_ONLY_NS + "evE1")
+    assert gocam.get_evidence_metadata(ev_a1, reference_only=True) == \
+        ((DC_SOURCE, ("PMID:1111",)),)
+    assert gocam.get_evidence_metadata(ev_e1, reference_only=True) == ()
+
+
+@pytest.mark.parametrize("subgraph, reference_only, expect_standard", [
+    ("A", False, False), ("A", True, True),    # ECO differs, same PMID
+    ("B", False, False), ("B", True, True),    # contributor differs, same PMID
+    ("C", False, False), ("C", True, False),   # PMID differs
+    ("D", False, False), ("D", True, True),    # two same-PMID ECOs on one edge
+    ("E", False, False), ("E", True, True),    # no dc:source on either edge
+])
+def test_reference_only_evidence_classification(builder, monkeypatch, subgraph,
+                                                 reference_only, expect_standard):
+    """With reference_only_evidence the inconsistent_evidence check only fires
+    when the references (dc:source) differ across edges."""
+    monkeypatch.setattr(builder, "reference_only_evidence", reference_only)
+    gocam = builder.parse_ttl(REF_ONLY_FIXTURE)
+    annot = _ref_only_annot(gocam, subgraph)
+    if expect_standard:
+        assert annot in gocam.standard_annotations
+        assert not annot.failed_checks
+    else:
+        assert annot in gocam.non_standard_annotations
+        assert set(annot.failed_checks) == {"inconsistent_evidence"}
+
+
+def test_reference_only_evidence_does_not_change_split(builder, monkeypatch, tmp_path):
+    """Splitting ignores the builder's reference_only_evidence setting: subgraph D
+    (standard under reference-only) is still split on the full evidence signature,
+    so its enabled_by edge keeps exactly one of its two same-PMID evidence."""
+    monkeypatch.setattr(builder, "reference_only_evidence", True)
+    gocam = builder.parse_ttl(REF_ONLY_FIXTURE)
+    annot = _ref_only_annot(gocam, "D")
+    assert annot in gocam.standard_annotations
+    enabled_by = next(e for e in annot.edges.values()
+                      if str(e.property_uri) == "http://purl.obolibrary.org/obo/RO_0002333")
+    assert len(enabled_by.evidence_uris) == 2
+
+    gocam.split_evidence_and_write_ttl(str(tmp_path / "split.ttl"))
+
+    kept = list(gocam.g.objects(rdflib.BNode(enabled_by.bnode_id), LEGO_EVIDENCE))
+    assert len(kept) == 1
+
+
+def test_reference_only_evidence_rejects_split_evidence(monkeypatch, capsys):
+    """--reference-only-evidence with --split-evidence is a hard CLI error, raised
+    before the ontology load."""
+    def no_builder(*a, **k):
+        raise AssertionError("ontology should not load when flags conflict")
+    monkeypatch.setattr("gocam_unwinder.gocam_ttl.GoCamGraphBuilder", no_builder)
+    monkeypatch.setattr(sys, "argv", [
+        "gocam_ttl.py", "-m", REF_ONLY_FIXTURE, "-o", "target/go_20250601.json",
+        "--reference-only-evidence", "--split-evidence", "--output-dir", "unused",
+    ])
+    with pytest.raises(SystemExit) as exc:
+        gocam_ttl.main()
+    assert exc.value.code == 2
+    error_line = capsys.readouterr().err.strip().splitlines()[-1]
+    assert "--reference-only-evidence" in error_line
+    assert "--split-evidence" in error_line
+
+
+def test_reference_only_evidence_cli_report(builder, tmp_path, monkeypatch):
+    """--reference-only-evidence reaches the builder and the stats report counts
+    the relaxed classification: A, B, D, E standard; C non-standard."""
+    out = tmp_path / "stats.tsv"
+
+    def fake_builder(*a, **k):
+        monkeypatch.setattr(builder, "reference_only_evidence", k["reference_only_evidence"])
+        return builder
+    monkeypatch.setattr("gocam_unwinder.gocam_ttl.GoCamGraphBuilder", fake_builder)
+    monkeypatch.setattr(sys, "argv", [
+        "gocam_ttl.py", "-m", REF_ONLY_FIXTURE, "-o", "target/go_20250601.json",
+        "-r", "resources/test/ro_20250723.owl", "--no-label-api",
+        "--reference-only-evidence", "--basic-report", "--report-file", str(out),
+    ])
+
+    gocam_ttl.main()
+
+    header, row = [line.split("\t") for line in out.read_text().splitlines()[:2]]
+    stats = dict(zip(header, row))
+    assert stats["Standard Annotations"] == "4"
+    assert stats["Non-Standard Annotations"] == "1"
