@@ -51,6 +51,8 @@ DATE_CHANGE_REPORT := $(TARGET_DIR)/date_changes_$(DATE).tsv
 NON_STD_REPORT := $(TARGET_DIR)/remainders_report_$(DATE).tsv
 NON_STD_LOG := $(TARGET_DIR)/remainders_report_$(DATE).log
 NON_STD_MODE := $(TARGET_DIR)/.non_std_mode
+# Models whose reported title differs from their dc:title (see `non_std`)
+TITLE_CHANGES := $(TARGET_DIR)/title_changes.tsv
 MODELS_NESTED_FIXED := $(TARGET_DIR)/models_nested_fixed
 NESTED_FIX_REPORT := $(TARGET_DIR)/nested_fixes_$(DATE).tsv
 NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
@@ -189,7 +191,9 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 	@echo "GPAD diff written to $@"
 
 # Report-only pass: stats, criteria-failure and remainders reports from one
-# gocam_ttl.py run over $(MODELS_DIR), without splitting evidence (no models_split,
+# gocam_ttl.py run over $(MODELS_DIR), plus $(TITLE_CHANGES), the models whose
+# reported title differs from their dc:title (tabs and line breaks replaced with
+# spaces, or other titles dropped). No evidence splitting (no models_split,
 # no blazegraph, no GPAD export). REFERENCE_ONLY_EVIDENCE=1 only adds
 # --reference-only-evidence, i.e. it changes how evidence is compared.
 #
@@ -198,15 +202,17 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 # writes the remainders report last, after a complete pass, so a pass that fails
 # or is interrupted leaves it missing or out of date and the next run redoes it.
 # $(NON_STD_MODE) records the settings that change the reports (reference-only
-# mode, models dir, skip list); it is rewritten only when they change, which
-# forces a re-run.
+# mode, models dir, skip list) and the title-changes path; it is rewritten only
+# when they change, which forces a re-run. (So a folder written before the
+# title-changes report existed gets one on its next run.)
 # Known limit: models_split and fix_nested_anatomy write the same report names.
 # If one of them runs after `non_std REFERENCE_ONLY_EVIDENCE=1` on the same day,
 # a later `non_std REFERENCE_ONLY_EVIDENCE=1` sees the reports as up to date.
 $(NON_STD_MODE): FORCE
 	@mkdir -p $(TARGET_DIR)
 	@printf '%s\n' 'reference_only_evidence=$(if $(REFERENCE_ONLY_EVIDENCE),1,0)' \
-		'models_dir=$(MODELS_DIR)' 'skip_list=$(SKIP_LIST)' > $@.tmp
+		'models_dir=$(MODELS_DIR)' 'skip_list=$(SKIP_LIST)' \
+		'title_changes=$(TITLE_CHANGES)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 
 $(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
@@ -222,12 +228,13 @@ $(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
 		$(if $(REFERENCE_ONLY_EVIDENCE),--reference-only-evidence,) \
 		--report-file $(REPORT_FILE) \
 		--criteria-fail-report $(CRITERIA_FAIL_REPORT) \
+		--title-changes-report $(TITLE_CHANGES) \
 		--remainders-report $@ \
 		| tee $(NON_STD_LOG)
 
 .PHONY: non_std FORCE
 non_std: $(NON_STD_REPORT)
-	@echo "Remainders report: $(NON_STD_REPORT) (stats: $(REPORT_FILE), criteria failures: $(CRITERIA_FAIL_REPORT))"
+	@echo "Remainders report: $(NON_STD_REPORT) (stats: $(REPORT_FILE), criteria failures: $(CRITERIA_FAIL_REPORT), title changes: $(TITLE_CHANGES))"
 
 FORCE:
 

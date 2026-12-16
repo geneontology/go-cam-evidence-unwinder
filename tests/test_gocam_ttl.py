@@ -2571,3 +2571,85 @@ def test_reference_only_evidence_cli_report(builder, tmp_path, monkeypatch):
     stats = dict(zip(header, row))
     assert stats["Standard Annotations"] == "4"
     assert stats["Non-Standard Annotations"] == "1"
+
+
+# ---------------------------------------------------------------- model titles
+# The stats report (and the SAE title lookup built from it) holds one title per
+# model, with tabs and line breaks replaced by spaces. --title-changes-report logs
+# every model whose title was changed that way or had other titles dropped.
+
+TITLE_TTL = """@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dc: <http://purl.org/dc/elements/1.1/> .
+<http://model.geneontology.org/{model_id}> a owl:Ontology ;
+    dc:title {titles} .
+"""
+
+
+def _write_title_model(folder, model_id, titles):
+    """A model with no annotations whose dc:title values are the Turtle literals
+    in `titles` (escapes such as \\n are Turtle escapes)."""
+    path = folder / f"{model_id}.ttl"
+    path.write_text(TITLE_TTL.format(model_id=model_id, titles=" , ".join(titles)))
+    return path
+
+
+def test_get_title_replaces_tabs_and_line_breaks(builder, tmp_path):
+    path = _write_title_model(tmp_path, "t_breaks", [r'"a\tb\nc\rd"'])
+    assert builder.parse_ttl(str(path)).title == "a b c d"
+
+
+def test_get_title_changes_none_for_plain_title(builder, tmp_path):
+    # Extra spaces are kept as they are; only tabs and line breaks are changed.
+    path = _write_title_model(tmp_path, "t_plain", ['" Plain  title "'])
+    assert builder.parse_ttl(str(path)).get_title_changes() == []
+
+
+def test_get_title_changes_flattened(builder, tmp_path):
+    path = _write_title_model(tmp_path, "t_flat", [r'"Paper title\nPMID:1"'])
+    gocam = builder.parse_ttl(str(path))
+    assert gocam.get_title_changes() == [
+        ("Paper title PMID:1", "Paper title\nPMID:1", "flattened")]
+
+
+def test_get_title_changes_multiple_titles(builder, tmp_path):
+    path = _write_title_model(tmp_path, "t_multi", ['"Paper title"', '"enabled by x Mmus"'])
+    gocam = builder.parse_ttl(str(path))
+    kept = gocam.title
+    [dropped] = {"Paper title", "enabled by x Mmus"} - {kept}
+    assert gocam.get_title_changes() == [(kept, kept, "kept"), (kept, dropped, "dropped")]
+
+
+def test_get_title_changes_ignores_repeated_title(builder, tmp_path):
+    # The same text twice (here once with a language tag) loses nothing.
+    path = _write_title_model(tmp_path, "t_same", ['"Same title"', '"Same title"@en'])
+    assert builder.parse_ttl(str(path)).get_title_changes() == []
+
+
+def test_title_changes_report_cli(builder, tmp_path, monkeypatch):
+    models = tmp_path / "models"
+    models.mkdir()
+    _write_title_model(models, "t_plain", ['"Plain title"'])
+    _write_title_model(models, "t_flat", [r'"Paper title\nPMID:1\tback\\slash"'])
+    _write_title_model(models, "t_multi", ['"Kept title"', '"Other title"'])
+    out = tmp_path / "title_changes.tsv"
+    monkeypatch.setattr("gocam_unwinder.gocam_ttl.GoCamGraphBuilder",
+                        lambda *a, **k: builder)
+    monkeypatch.setattr(sys, "argv", [
+        "gocam_ttl.py", "-d", str(models), "-o", "target/go_20250601.json",
+        "--no-label-api", "--report-file", str(tmp_path / "stats.tsv"),
+        "--title-changes-report", str(out),
+    ])
+
+    gocam_ttl.main()
+
+    header, *rows = [line.split("\t") for line in out.read_text().splitlines()]
+    assert header == ["Model ID", "Title", "Original Title", "Change"]
+    # The original is escaped (\t, \n, \r, \\) so each row stays on one line.
+    assert ["gomodel:t_flat", "Paper title PMID:1 back\\slash",
+            r"Paper title\nPMID:1\tback\\slash", "flattened"] in rows
+    multi = [r for r in rows if r[0] == "gomodel:t_multi"]
+    assert {r[2] for r in multi} == {"Kept title", "Other title"}
+    assert [r[3] for r in multi] == ["kept", "dropped"]
+    assert multi[0][1] == multi[0][2] == multi[1][1]   # the kept one is the Title
+    assert not [r for r in rows if r[0] == "gomodel:t_plain"]
+    assert len(rows) == 3

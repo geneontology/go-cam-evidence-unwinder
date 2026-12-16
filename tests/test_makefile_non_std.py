@@ -25,7 +25,7 @@ with open({log!r}, "a") as f:
     f.write(json.dumps(sys.argv) + "\\n")
 def path_after(flag):
     return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
-for flag in ("--report-file", "--criteria-fail-report"):
+for flag in ("--report-file", "--criteria-fail-report", "--title-changes-report"):
     if path_after(flag):
         with open(path_after(flag), "w") as f:
             f.write("report\\n")
@@ -103,6 +103,23 @@ def test_non_std_runs_report_only_pass(mk, tmp_path):
                 "--reference-only-evidence"} & set(argv)
     assert not (tmp_path / "out" / "models_split").exists()
     assert (tmp_path / "out" / f"remainders_report_{DATE}.log").exists()
+    assert argv[argv.index("--title-changes-report") + 1] == str(tmp_path / "out" / "title_changes.tsv")
+
+
+def test_non_std_reruns_for_folder_without_title_changes(mk, tmp_path):
+    # A target folder written before the title-changes report existed has a marker
+    # without it; the pass must rerun so title_changes.tsv gets written.
+    assert mk.make().returncode == 0
+    marker = tmp_path / "out" / ".non_std_mode"
+    old = [l for l in marker.read_text().splitlines() if not l.startswith("title_changes=")]
+    marker.write_text("\n".join(old) + "\n")
+    t = marker.stat().st_mtime - 10
+    os.utime(marker, (t, t))
+    (tmp_path / "out" / "title_changes.tsv").unlink()
+    r = mk.make()
+    assert r.returncode == 0, r.stderr
+    assert len(mk.calls()) == 2
+    assert (tmp_path / "out" / "title_changes.tsv").exists()
 
 
 def test_non_std_skips_when_up_to_date(mk):

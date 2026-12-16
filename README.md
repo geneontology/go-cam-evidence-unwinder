@@ -27,7 +27,7 @@ python src/gocam_unwinder/gocam_ttl.py \
 When analyzing models, the tool outputs a tab-separated report with the following columns:
 
 - **Model ID**: The GO-CAM model identifier (e.g., `gomodel:12345678`)
-- **Title**: The model's title/description
+- **Title**: The model's title (`dc:title`) on one line: tabs and line breaks become spaces, and a model with several titles reports one of them. `--title-changes-report PATH` lists every model whose title was changed that way, with the original title(s).
 - **Standard Annotations**: Count of standard annotations found (annotation units with edges that share evidence nodes)
 - **Non-Standard Annotations**: Count of non-standard annotations (e.g., Reactome pathway models with multiple `part_of` edges from molecular functions)
 - **Multi-Evidence Annotations**: Count of standard annotations that have at least one edge connected to multiple evidence nodes
@@ -102,3 +102,4 @@ DATE=20261215 MINERVA_CLI_MEMORY=16G docker/run_sae.sh /path/to/noctua-models/mo
 - `MINERVA_CLI_MEMORY` (default 12G) is minerva's Java heap and must fit in the machine's RAM.
 - The first run downloads the ontologies into `target/` and builds `target/blazegraph-lego.jnl` (slow, needs network). Copying an existing journal into `target/` skips that.
 - A same-day re-run skips the report pass (`make non_std`) when its reports are up to date.
+- `target_YYYYMMDD/sae_model_titles.tsv` is a Model ID → Title lookup for the selected models (IDs as in the `<id>.gpad` file names). `sae_model_title_changes.tsv` lists those whose title differs from the model's (line breaks or tabs made spaces, or other titles dropped), with the originals; `title_changes.tsv` does the same for every model in the stats report.

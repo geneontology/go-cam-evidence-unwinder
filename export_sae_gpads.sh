@@ -8,7 +8,8 @@
 #
 # Steps (each one is an existing make target, so a re-run the same day picks up
 # where an interrupted run stopped):
-#   1. make non_std           stats report: MF-causal->MF Edges, Model State, Groups
+#   1. make non_std           stats report: MF-causal->MF Edges, Model State, Groups;
+#                             title_changes.tsv: titles changed for the report
 #   2. make gpad_export_full  load EVERY model into one Blazegraph journal, then
 #                             export one <model-id>.gpad per model (minerva dev)
 #   3. (this script)          select the SAE models from the stats report and copy
@@ -46,6 +47,12 @@
 # Outputs in $TARGET_DIR (target_<DATE>/), on top of what the make targets write:
 #   sae_model_ids_<DATE>.txt          selected model IDs, one per line (= <id>.gpad)
 #   sae_models_<DATE>.tsv             selected models, with the reason for selection
+#   sae_model_titles.tsv              Model ID -> Title lookup for the selected models
+#                                     (IDs as in sae_model_ids; the stats report's title:
+#                                     one per model, tabs and line breaks made spaces)
+#   sae_model_title_changes.tsv       the selected models' rows of title_changes.tsv: the
+#                                     original title(s) where the lookup's title was
+#                                     flattened or other titles were dropped
 #   sae_excluded_<DATE>.tsv           models in the stats report that were not selected, with the reason
 #   gpad_sae/                         copies of the selected models' GPADs
 #   sae_gpad_missing_<DATE>.txt       selected models with no exported GPAD
@@ -98,12 +105,15 @@ REPORT_FILE=$(mkvar REPORT_FILE)
 GPAD_EXPORT_FULL=$(mkvar GPAD_EXPORT_FULL)
 LEGO_JOURNAL=$(mkvar LEGO_JOURNAL)
 MINERVA_CLI_DIR=$(mkvar MINERVA_CLI_DIR)
-[ -n "$TARGET_DIR" ] && [ -n "$REPORT_FILE" ] && [ -n "$GPAD_EXPORT_FULL" ] \
-  || die "could not read TARGET_DIR / REPORT_FILE / GPAD_EXPORT_FULL from the Makefile"
+TITLE_CHANGES=$(mkvar TITLE_CHANGES)
+[ -n "$TARGET_DIR" ] && [ -n "$REPORT_FILE" ] && [ -n "$GPAD_EXPORT_FULL" ] && [ -n "$TITLE_CHANGES" ] \
+  || die "could not read TARGET_DIR / REPORT_FILE / GPAD_EXPORT_FULL / TITLE_CHANGES from the Makefile"
 
 SEL_TSV="$TARGET_DIR/sae_models_$DATE.tsv"
 SEL_IDS="$TARGET_DIR/sae_model_ids_$DATE.txt"
 EXC_TSV="$TARGET_DIR/sae_excluded_$DATE.tsv"
+SEL_TITLES="$TARGET_DIR/sae_model_titles.tsv"
+SEL_TITLE_CHANGES="$TARGET_DIR/sae_model_title_changes.tsv"
 SEL_GPAD_DIR="$TARGET_DIR/gpad_sae"
 MISSING_LIST="$TARGET_DIR/sae_gpad_missing_$DATE.txt"
 HEADER_ONLY_LIST="$TARGET_DIR/sae_gpad_header_only_$DATE.txt"
@@ -199,6 +209,7 @@ EOF
 step "Step 1/3: non-standard annotation reports (make non_std)"
 make "${MAKE_VARS[@]}" non_std
 [ -s "$REPORT_FILE" ] || die "stats report not written: $REPORT_FILE"
+[ -s "$TITLE_CHANGES" ] || die "title changes report not written: $TITLE_CHANGES"
 
 # ---------------------------------------------------------------- step 2: GPADs
 step "Step 2/3: load all models into a journal and export GPAD (make gpad_export_full)"
@@ -225,7 +236,7 @@ awk -F'\t' -v OFS='\t' \
     -v sae_groups="$SAE_GROUPS" \
     -v extra_groups="$ALLOWED_EXTRA_GROUPS" \
     -v exempt_groups="$MF_CAUSAL_EXEMPT_GROUPS" \
-    -v sel_tsv="$SEL_TSV" -v sel_ids="$SEL_IDS" -v exc_tsv="$EXC_TSV" '
+    -v sel_tsv="$SEL_TSV" -v sel_ids="$SEL_IDS" -v exc_tsv="$EXC_TSV" -v sel_titles="$SEL_TITLES" '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   function load(list, set,    parts, n, i, g) {
     n = split(list, parts, ",")
@@ -245,6 +256,7 @@ awk -F'\t' -v OFS='\t' \
     print "Model ID", "Title", "Groups", "Model State", "MF-causal->MF Edges",
           "Standard Annotations", "Non-Standard Annotations", "Selection" > sel_tsv
     print "Model ID", "Title", "Groups", "Model State", "MF-causal->MF Edges", "Reason" > exc_tsv
+    print "Model ID", "Title" > sel_titles
     printf "" > sel_ids
     next
   }
@@ -274,6 +286,7 @@ awk -F'\t' -v OFS='\t' \
       print id, $col["Title"], groups, state, mf, $col["Standard Annotations"],
             $col["Non-Standard Annotations"], selection > sel_tsv
       print id > sel_ids
+      print id, $col["Title"] > sel_titles
     } else {
       print id, $col["Title"], groups, state, mf, reason > exc_tsv
     }
@@ -282,6 +295,14 @@ awk -F'\t' -v OFS='\t' \
 
 n_sel=$(wc -l < "$SEL_IDS" | tr -d ' ')
 [ "$n_sel" -gt 0 ] || die "no models selected from $REPORT_FILE"
+
+# The selected models' title changes, with IDs as in the lookup (no gomodel: prefix).
+awk -F'\t' -v OFS='\t' '
+  NR == FNR { sel[$1] = 1; next }
+  FNR == 1 { print; next }
+  { id = $1; sub(/^gomodel:/, "", id); if (id in sel) { $1 = id; print } }
+' "$SEL_IDS" "$TITLE_CHANGES" > "$SEL_TITLE_CHANGES" || die "could not filter $TITLE_CHANGES"
+n_title_changed=$(awk -F'\t' 'NR > 1 { m[$1] = 1 } END { n = 0; for (k in m) n++; print n }' "$SEL_TITLE_CHANGES")
 
 # Copy the selected GPADs into a fresh dir so a re-run with other settings leaves no
 # strays. One tar pipe instead of ~50k cp processes.
@@ -325,6 +346,7 @@ echo "GPADs missing:      $n_missing (listed in $MISSING_LIST)"
 echo "Header-only GPADs:  $n_header_only (listed in $HEADER_ONLY_LIST)"
 echo "Model ID list:      $SEL_IDS"
 echo "Selection details:  $SEL_TSV"
+echo "Titles:             $SEL_TITLES ($n_title_changed changed, listed in $SEL_TITLE_CHANGES)"
 echo "Exclusions:         $EXC_TSV"
 echo "Provenance:         $PROVENANCE"
 if [ "$n_missing" -gt 0 ]; then

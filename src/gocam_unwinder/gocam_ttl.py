@@ -40,6 +40,12 @@ parser.add_argument('--reference-only-evidence', action='store_true',
                     help="Reporting only: flag inconsistent_evidence only when the evidence "
                          "reference (dc:source, e.g. PMID) differs across edges, ignoring ECO, "
                          "contributor, and other evidence metadata. Cannot be combined with --split-evidence.")
+parser.add_argument('--title-changes-report',
+                    help="Output TSV of the models whose reported title differs from their "
+                         "dc:title: tabs and line breaks replaced with spaces (flattened), or "
+                         "other titles dropped (one row each). Columns: Model ID, Title, "
+                         "Original Title (with \\t \\n \\r \\\\ escapes), Change "
+                         "(flattened, kept or dropped).")
 
 GOCAM_RELATIONS = [str(r) for r in relations.__relation_label_lookup.values()]
 
@@ -140,6 +146,17 @@ def load_groups_lookup(groups_yaml_path: str) -> dict:
 # BP wins when present (the BP backbone subsumes MF in the design); CC is
 # next, MF is the fallback for annotations with only an MF backbone.
 ASPECT_PRIORITY = ("BP", "CC", "MF")
+
+
+def flatten_title(title):
+    """The title on one line: tabs and line breaks become spaces (the reports are TSV)."""
+    return title.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+
+
+def escape_tsv_text(text):
+    """Backslash-escape backslashes, tabs and line breaks so text fits in one TSV cell."""
+    return (text.replace("\\", "\\\\").replace("\t", "\\t")
+                .replace("\n", "\\n").replace("\r", "\\r"))
 
 
 def pick_lead_aspect(primary_terms):
@@ -741,7 +758,28 @@ class GoCamGraph:
 
     def get_title(self):
         for title in self.g.objects(None, rdflib.DC.title):
-            return title.replace("\t", " ").replace("\n", " ")
+            return flatten_title(str(title))
+
+    def get_title_changes(self):
+        """How the reported title (get_title) differs from the model's dc:title values.
+
+        Returns (title, original, change) tuples, where title is the reported one:
+        "flattened" for the kept title when its tabs or line breaks were replaced,
+        "kept" for it when unchanged but other titles were dropped, then "dropped"
+        for each other title. The same text given twice counts once. Empty when the
+        title is reported as it is.
+        """
+        originals = list(dict.fromkeys(str(t) for t in self.g.objects(None, rdflib.DC.title)))
+        if not originals:
+            return []
+        kept = flatten_title(originals[0])
+        changes = []
+        if kept != originals[0]:
+            changes.append((kept, originals[0], "flattened"))
+        elif len(originals) > 1:
+            changes.append((kept, originals[0], "kept"))
+        changes += [(kept, t, "dropped") for t in originals[1:]]
+        return changes
 
     def get_modelstate(self):
         """Get the model state, looking only at the model-level subject.
@@ -2151,6 +2189,11 @@ def main():
         crit_fail_report_headers = ["Model ID", "Title", "Reason", "Source", "Predicate", "Object"]
         print("\t".join(crit_fail_report_headers), file=criteria_fail_output)
 
+    title_changes_file = None
+    if args.title_changes_report:
+        title_changes_file = open(args.title_changes_report, 'w')
+        print("\t".join(["Model ID", "Title", "Original Title", "Change"]), file=title_changes_file)
+
     if (args.split_evidence or args.fix_nested_anatomy) and args.output_dir:
         os.makedirs(args.output_dir, exist_ok=True)
 
@@ -2186,6 +2229,11 @@ def main():
 
         row = stats.to_extended_row() if extended else stats.to_base_row()
         print("\t".join(row), file=output)
+
+        if title_changes_file:
+            for title, original, change in gocam_graph.get_title_changes():
+                print("\t".join(["gomodel:" + model_id, title, escape_tsv_text(original), change]),
+                      file=title_changes_file)
 
         if args.remainders_report:
             rows, hits = remainders_report.collect_model_remainders(
@@ -2279,6 +2327,9 @@ def main():
 
     if fail_report_file:
         fail_report_file.close()
+
+    if title_changes_file:
+        title_changes_file.close()
 
 
 if __name__ == "__main__":
