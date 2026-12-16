@@ -36,6 +36,11 @@
 #   * The first run builds target/blazegraph-lego.jnl from go-lego.owl, which is slow
 #     and needs network. Copying an existing journal into target/ avoids that.
 #   * Needs Docker 17.05 or newer (multi-stage builds) for docker/build_image.sh.
+#   * DOCKER_NETWORK=host runs the container (and an automatic image build) on the
+#     host's network. Use it where containers can't reach the internet through
+#     Docker's default bridge network (check: `docker run --rm python:3.10-slim-bookworm
+#     getent hosts github.com` prints nothing). The run downloads the ontologies and
+#     groups.yaml into target/ when missing, and looks up some term labels online.
 #   * Other settings: SAE_IMAGE (image tag, default gocam-unwinder-sae),
 #     DOCKER (docker command, default docker).
 
@@ -77,6 +82,9 @@ if [ ! -t 0 ]; then
 fi
 # Under sudo, run as the user who ran sudo, not root.
 args+=(--user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" -e HOME=/tmp -e "PYTHONPATH=$REPO_DIR/src")
+if [ -n "${DOCKER_NETWORK:-}" ]; then
+  args+=(--network "$DOCKER_NETWORK")
+fi
 # The container's clock is UTC; use this host's date for target_<DATE>/.
 DATE=${DATE:-$(date +%Y%m%d)}
 for v in "${FORWARDED[@]}"; do

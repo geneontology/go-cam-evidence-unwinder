@@ -24,7 +24,8 @@ FORWARDED = ("DATE", "SAE_GROUPS", "ALLOWED_EXTRA_GROUPS", "MF_CAUSAL_EXEMPT_GRO
 # Removed from the test env so the caller's shell can't leak into a test.
 _SCRUBBED = FORWARDED + ("REBUILD_MINERVA", "MINERVA_CLI_DIR", "MINERVA_BRANCH",
                          "MINERVA_REF", "SAE_IMAGE", "FAKE_IMAGE_MISSING",
-                         "FAKE_LS_REMOTE", "FAKE_TOPLEVEL", "SUDO_UID", "SUDO_GID")
+                         "FAKE_LS_REMOTE", "FAKE_TOPLEVEL", "SUDO_UID", "SUDO_GID",
+                         "DOCKER_NETWORK")
 
 FAKE_DOCKER = """#!{exe}
 import json, os, sys
@@ -143,6 +144,17 @@ def test_build_image_fails_when_ref_unknown(tmp_path, fake_docker, fake_git):
     assert r.returncode != 0
     assert "nope" in r.stderr
     assert fake_docker.calls() == []
+
+
+def test_build_image_network_setting(tmp_path, fake_docker, fake_git):
+    # Hosts whose containers can't reach the network on Docker's bridge (e.g. a
+    # firewall that drops forwarded traffic) build with DOCKER_NETWORK=host.
+    r = _build([], cwd=tmp_path, env=fake_docker.env)
+    assert r.returncode == 0, r.stderr
+    assert flag_values(fake_docker.calls()[-1], "--network") == []
+    r = _build([], cwd=tmp_path, env=dict(fake_docker.env, DOCKER_NETWORK="host"))
+    assert r.returncode == 0, r.stderr
+    assert flag_values(fake_docker.calls()[-1], "--network") == ["host"]
 
 
 # ------------------------------------------------------------ run_sae.sh
@@ -332,3 +344,26 @@ def test_run_sae_builds_missing_image(tmp_path, fake_docker, fake_git):
     r = run_sae([str(models)], cwd=tmp_path, env=dict(fake_docker.env, FAKE_IMAGE_MISSING="1"))
     assert r.returncode == 0, r.stderr
     assert [c[0] for c in fake_docker.calls()] == ["image", "build", "run"]
+
+
+def test_run_sae_network_setting(tmp_path, fake_docker):
+    _, models = _models_in_git_repo(tmp_path)
+    r = run_sae([str(models)], cwd=tmp_path, env=fake_docker.env)
+    assert r.returncode == 0, r.stderr
+    assert flag_values(_last_run(fake_docker), "--network") == []
+    r = run_sae([str(models)], cwd=tmp_path, env=dict(fake_docker.env, DOCKER_NETWORK="host"))
+    assert r.returncode == 0, r.stderr
+    argv = _last_run(fake_docker)
+    assert flag_values(argv, "--network") == ["host"]
+    assert not any(v.startswith("DOCKER_NETWORK") for v in flag_values(argv, "-e"))
+
+
+def test_run_sae_builds_missing_image_on_same_network(tmp_path, fake_docker, fake_git):
+    models = tmp_path / "models"
+    models.mkdir()
+    r = run_sae([str(models)], cwd=tmp_path,
+                env=dict(fake_docker.env, FAKE_IMAGE_MISSING="1", DOCKER_NETWORK="host"))
+    assert r.returncode == 0, r.stderr
+    build, run = [c for c in fake_docker.calls() if c[0] in ("build", "run")]
+    assert flag_values(build, "--network") == ["host"]
+    assert flag_values(run, "--network") == ["host"]

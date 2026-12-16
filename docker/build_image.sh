@@ -14,6 +14,10 @@
 #   MINERVA_REF   minerva branch to build (default: dev)
 #   SAE_IMAGE     image tag (default: gocam-unwinder-sae)
 #   DOCKER        docker command (default: docker)
+#   DOCKER_NETWORK  network for the build's RUN steps (default: Docker's own). Set it to
+#                 host where containers can't reach the internet through Docker's
+#                 default bridge network (the build clones minerva and downloads
+#                 packages).
 
 set -euo pipefail
 
@@ -35,10 +39,10 @@ if [ -z "$commit" ]; then
 fi
 echo "Building $SAE_IMAGE with minerva $MINERVA_REF @ $commit"
 
-"$DOCKER" build \
-  -f "$REPO_DIR/docker/Dockerfile" \
-  -t "$SAE_IMAGE" \
-  --build-arg "MINERVA_REF=$MINERVA_REF" \
-  --build-arg "MINERVA_COMMIT=$commit" \
-  "$@" \
-  "$REPO_DIR"
+args=(build -f "$REPO_DIR/docker/Dockerfile" -t "$SAE_IMAGE"
+      --build-arg "MINERVA_REF=$MINERVA_REF" --build-arg "MINERVA_COMMIT=$commit")
+if [ -n "${DOCKER_NETWORK:-}" ]; then
+  args+=(--network "$DOCKER_NETWORK")
+fi
+
+"$DOCKER" "${args[@]}" "$@" "$REPO_DIR"
