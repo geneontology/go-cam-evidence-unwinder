@@ -14,6 +14,10 @@ RO_ONTOLOGY := target/ro_current.owl
 GROUPS_YAML := target/groups.yaml
 LEGO_JOURNAL := target/blazegraph-lego.jnl
 
+# Python interpreter for every recipe. Override on the command line only
+# (`make PYTHON=env/bin/python ...`); an exported PYTHON is deliberately ignored.
+PYTHON := python3
+
 # Optional list of .ttl filenames to skip (one per line), e.g. true GO-CAMs.
 # Produce via gocam-py's fetch_true_go_cams.sh, then extract success model IDs as <id>.ttl.
 # Usage: make pipeline SKIP_LIST=path/to/true_gocam_skip_list.txt
@@ -26,10 +30,8 @@ SPLIT_EVIDENCE ?= 1
 
 # Reporting only: pass --reference-only-evidence so inconsistent_evidence fires only
 # when the evidence reference (dc:source, e.g. PMID) differs across edges. Affects
-# only the `non_std` target, which then runs its own report-only pass (the CLI
-# forbids combining it with --split-evidence) and writes the remainders, stats, and
-# criteria-failure reports under their usual names, replacing any models_split
-# versions from that day.
+# only the `non_std` report pass (the CLI forbids combining it with --split-evidence);
+# switching it reruns that pass (see $(NON_STD_MODE)).
 # Usage: make non_std REFERENCE_ONLY_EVIDENCE=1
 REFERENCE_ONLY_EVIDENCE ?=
 
@@ -48,6 +50,7 @@ CRITERIA_FAIL_REPORT := $(TARGET_DIR)/models_split_criteria_failures_$(DATE).tsv
 DATE_CHANGE_REPORT := $(TARGET_DIR)/date_changes_$(DATE).tsv
 NON_STD_REPORT := $(TARGET_DIR)/remainders_report_$(DATE).tsv
 NON_STD_LOG := $(TARGET_DIR)/remainders_report_$(DATE).log
+NON_STD_MODE := $(TARGET_DIR)/.non_std_mode
 MODELS_NESTED_FIXED := $(TARGET_DIR)/models_nested_fixed
 NESTED_FIX_REPORT := $(TARGET_DIR)/nested_fixes_$(DATE).tsv
 NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
@@ -100,7 +103,7 @@ models_split: $(MODELS_SPLIT)
 # Step 1: Run the unwinder to create split models
 $(MODELS_SPLIT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 	mkdir -p $(MODELS_SPLIT)
-	set -o pipefail; python3 src/gocam_unwinder/gocam_ttl.py \
+	set -o pipefail; $(PYTHON) src/gocam_unwinder/gocam_ttl.py \
 		-d $(MODELS_DIR) \
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \
@@ -173,30 +176,41 @@ $(GPAD_EXPORT_PROD): $(BLAZEGRAPH_PROD)
 # Step 5a: Sort and dedupe dev GPAD
 $(GPAD_DEV): $(GPAD_EXPORT_DEV)
 	cat $(GPAD_EXPORT_DEV)/* | grep -v gpa-version | sort | uniq > $(TARGET_DIR)/gpad_export_dev.unsorted.gpad
-	python3 sort_gpad_col12.py -f $(TARGET_DIR)/gpad_export_dev.unsorted.gpad > $@
+	$(PYTHON) sort_gpad_col12.py -f $(TARGET_DIR)/gpad_export_dev.unsorted.gpad > $@
 
 # Step 5b: Sort and dedupe prod GPAD
 $(GPAD_PROD): $(GPAD_EXPORT_PROD)
 	cat $(GPAD_EXPORT_PROD)/* | grep -v gpa-version | sort | uniq > $(TARGET_DIR)/gpad_export_prod.unsorted.gpad
-	python3 sort_gpad_col12.py -f $(TARGET_DIR)/gpad_export_prod.unsorted.gpad > $@
+	$(PYTHON) sort_gpad_col12.py -f $(TARGET_DIR)/gpad_export_prod.unsorted.gpad > $@
 
 # Step 6: Generate GPAD diff
 $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 	diff $(GPAD_PROD) $(GPAD_DEV) > $@ || true
 	@echo "GPAD diff written to $@"
 
-# Remainders + extended stats are now emitted by the single $(MODELS_SPLIT) run
-# (gocam_ttl.py --remainders-report). `non_std` is kept as a convenience alias.
-# With REFERENCE_ONLY_EVIDENCE set it instead runs a separate report-only pass
-# (no --split-evidence, no model output) with --reference-only-evidence, writing
-# the remainders, stats, and criteria-failure reports to their usual paths. The recipe hangs off the
-# phony target itself (not a file target) so it always runs, even when
-# models_split already produced those files today -- and overwrites them.
-.PHONY: non_std
-ifneq ($(REFERENCE_ONLY_EVIDENCE),)
-non_std: $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
-	mkdir -p $(TARGET_DIR)
-	set -o pipefail; python3 src/gocam_unwinder/gocam_ttl.py \
+# Report-only pass: stats, criteria-failure and remainders reports from one
+# gocam_ttl.py run over $(MODELS_DIR), without splitting evidence (no models_split,
+# no blazegraph, no GPAD export). REFERENCE_ONLY_EVIDENCE=1 only adds
+# --reference-only-evidence, i.e. it changes how evidence is compared.
+#
+# It is a file target on $(NON_STD_REPORT), so a same-day re-run (e.g. of
+# export_sae_gpads.sh) skips it when the reports are up to date. gocam_ttl.py
+# writes the remainders report last, after a complete pass, so a pass that fails
+# or is interrupted leaves it missing or out of date and the next run redoes it.
+# $(NON_STD_MODE) records the settings that change the reports (reference-only
+# mode, models dir, skip list); it is rewritten only when they change, which
+# forces a re-run.
+# Known limit: models_split and fix_nested_anatomy write the same report names.
+# If one of them runs after `non_std REFERENCE_ONLY_EVIDENCE=1` on the same day,
+# a later `non_std REFERENCE_ONLY_EVIDENCE=1` sees the reports as up to date.
+$(NON_STD_MODE): FORCE
+	@mkdir -p $(TARGET_DIR)
+	@printf '%s\n' 'reference_only_evidence=$(if $(REFERENCE_ONLY_EVIDENCE),1,0)' \
+		'models_dir=$(MODELS_DIR)' 'skip_list=$(SKIP_LIST)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
+$(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
+	set -o pipefail; $(PYTHON) src/gocam_unwinder/gocam_ttl.py \
 		-d $(MODELS_DIR) \
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \
@@ -205,16 +219,17 @@ non_std: $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 		--skip-prefix R-HSA \
 		--skip-prefix YeastPathways \
 		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
-		--reference-only-evidence \
+		$(if $(REFERENCE_ONLY_EVIDENCE),--reference-only-evidence,) \
 		--report-file $(REPORT_FILE) \
 		--criteria-fail-report $(CRITERIA_FAIL_REPORT) \
-		--remainders-report $(NON_STD_REPORT) \
+		--remainders-report $@ \
 		| tee $(NON_STD_LOG)
-	@echo "Reference-only remainders report written to $(NON_STD_REPORT) (stats: $(REPORT_FILE), criteria failures: $(CRITERIA_FAIL_REPORT))"
-else
-non_std: $(MODELS_SPLIT)
-	@echo "Remainders report written to $(NON_STD_REPORT)"
-endif
+
+.PHONY: non_std FORCE
+non_std: $(NON_STD_REPORT)
+	@echo "Remainders report: $(NON_STD_REPORT) (stats: $(REPORT_FILE), criteria failures: $(CRITERIA_FAIL_REPORT))"
+
+FORCE:
 
 # Fix nested anatomy extensions: de-nest anatomy targets onto the annotation's
 # primary term. This is an INDEPENDENT transformation of the source models -- it
@@ -227,7 +242,7 @@ endif
 # what models_split produces -- re-running safely overwrites with identical content.
 $(MODELS_NESTED_FIXED): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 	mkdir -p $(MODELS_NESTED_FIXED)
-	set -o pipefail; python3 src/gocam_unwinder/gocam_ttl.py \
+	set -o pipefail; $(PYTHON) src/gocam_unwinder/gocam_ttl.py \
 		-d $(MODELS_DIR) \
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \

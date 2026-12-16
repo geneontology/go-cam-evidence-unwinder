@@ -1,0 +1,6 @@
+# Build context is the repo root, but the image only needs these files. Keep the
+# multi-GB target_*/ outputs and model folders out of the upload.
+*
+!requirements.txt
+!docker/Dockerfile
+!docker/constraints.txt

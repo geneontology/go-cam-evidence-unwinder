@@ -62,8 +62,8 @@ make target_$(date +%Y%m%d)/gpad_diff.txt          # Step 6: GPAD diff
 
 # Independent transformations of the source corpus (own output dirs, no conflict
 # with the split pipeline; run on their own)
-make non_std                                       # Convenience alias: remainders report is produced by the single gocam_ttl.py run (already emitted by models_split/fix_nested_anatomy)
-make non_std REFERENCE_ONLY_EVIDENCE=1             # Separate report-only pass with --reference-only-evidence (no splitting); overwrites today's remainders, stats, and criteria-failure reports
+make non_std                                       # Report-only pass (stats, criteria failures, remainders; no splitting, never builds models_split); skipped when up to date
+make non_std REFERENCE_ONLY_EVIDENCE=1             # Same pass, adding --reference-only-evidence (only changes how evidence is compared)
 make fix_nested_anatomy                            # De-nest anatomy extensions -> target_YYYYMMDD/models_nested_fixed/
 make gpad_export_full                              # Issue #30: ALL of $(MODELS_DIR), unsplit -> blazegraph-full.jnl -> gpad_export_full/<model-id>.gpad (minerva dev = GPAD 2.0)
 make -s print-REPORT_FILE DATE=20261214            # Print any Makefile variable (used by scripts to reuse paths)
@@ -74,6 +74,17 @@ make -s print-REPORT_FILE DATE=20261214            # Print any Makefile variable
 # Checks pre/postconditions (minerva on dev with a fresh jar, GPAD 2.0 headers, ...);
 # settings and outputs are documented in the script header.
 ./export_sae_gpads.sh /path/to/noctua-models/models
+
+# The same in Docker (Python 3.10 + Java 17 + minerva-cli built from minerva dev), for
+# hosts without them. build_image.sh resolves MINERVA_REF (default dev) to a commit;
+# run_sae.sh builds the image if missing, runs as the invoking user, mounts this repo
+# (rw) and the models' git checkout (ro) at their own paths, and forwards the script's
+# settings (DATE defaulting to the host's date, SAE_GROUPS, MINERVA_CLI_MEMORY, SKIP_LIST, ...;
+# not LEGO_JOURNAL, which the Makefile ignores from the environment). Ctrl-C stops the
+# whole pipeline (TINI_KILL_PROCESS_GROUP=1); without a terminal on stdin (nohup) it
+# passes --sig-proxy=false so a dropped session doesn't kill the run.
+docker/build_image.sh
+docker/run_sae.sh /path/to/noctua-models/models
 
 # Clean up
 make clean      # Remove today's target directory
@@ -98,7 +109,7 @@ make clean-all  # Remove all target_* directories
 - `noctua_models_graph_counts_YYYYMMDD.tsv` - Statistics report (`--report-file`; **extended by default** — see below; use `--basic-report` for the 11 base columns only)
 - `models_split_criteria_failures_YYYYMMDD.tsv` - Criteria failure report
 - `remainders_report_YYYYMMDD.tsv` - Bucketed remainders report (`--remainders-report`; nested-extension / multi-MF-BP / ECO-differs triage)
-- `make non_std REFERENCE_ONLY_EVIDENCE=1` writes `remainders_report_YYYYMMDD.tsv`, `noctua_models_graph_counts_YYYYMMDD.tsv`, and `models_split_criteria_failures_YYYYMMDD.tsv` (same names as above) plus `remainders_report_YYYYMMDD.log`, from a separate report-only pass with `--reference-only-evidence` (`inconsistent_evidence` fires only when the evidence reference differs). Because the CLI forbids `--reference-only-evidence` with `--split-evidence`, `non_std` stops aliasing `models_split` when the variable is set and runs its own pass (no model output). The recipe is on the phony `non_std` target, so it always runs and **overwrites** any same-day `models_split` versions of those three reports (which `push-reports` would then publish)
+- `make non_std` writes `remainders_report_YYYYMMDD.tsv`, `noctua_models_graph_counts_YYYYMMDD.tsv`, and `models_split_criteria_failures_YYYYMMDD.tsv` (same names as above) plus `remainders_report_YYYYMMDD.log`, from its own report-only `gocam_ttl.py` pass: no `--split-evidence`, no model output, and it never builds `models_split`. `REFERENCE_ONLY_EVIDENCE=1` only adds `--reference-only-evidence` (`inconsistent_evidence` fires only when the evidence reference differs). It is a file target on the remainders report (written last by `gocam_ttl.py`, so a failed or interrupted pass reruns) and is **skipped when up to date**; `target_YYYYMMDD/.non_std_mode` records the reference-only mode, `MODELS_DIR` and `SKIP_LIST`, and changing any of them reruns it. Known limit: `models_split`/`fix_nested_anatomy` write the same report names, so after one of them runs, a same-day `non_std REFERENCE_ONLY_EVIDENCE=1` sees the reports as up to date. The Makefile runs Python as `$(PYTHON)` (`python3`; override on the command line only — an exported `PYTHON` is ignored)
 
 **Statistics report columns** (`--report-file`):
 
@@ -739,3 +750,5 @@ The test requires the GO ontology file at `target/go_20250601.json` (downloaded 
 - `test_reference_only_evidence_does_not_change_split()`: With the builder in reference-only mode, subgraph D is standard, yet after `split_evidence_and_write_ttl()` its `enabled_by` axiom keeps exactly one of its two same-PMID evidence — splitting still groups on the full signature
 - `test_reference_only_evidence_rejects_split_evidence()`: `main()` with `--reference-only-evidence --split-evidence` exits with code 2, the argparse error line names both flags, and `GoCamGraphBuilder` is never constructed (fails fast)
 - `test_reference_only_evidence_cli_report()`: End-to-end `main()` with `--reference-only-evidence --basic-report --report-file`; the fake builder factory requires the `reference_only_evidence` kwarg, and the stats row reports 4 standard / 1 non-standard annotations
+- `tests/test_makefile_non_std.py`: runs `make non_std` against the real Makefile with `PYTHON` pointed at a fake interpreter that logs its argv and writes the report files. `test_non_std_runs_report_only_pass` (no `--split-evidence`/`--output-dir`/`--date-change-report`, no `models_split/`), `test_non_std_skips_when_up_to_date`, `test_non_std_reruns_when_reference_only_toggled`, `test_non_std_reruns_when_skip_list_changes`, `test_non_std_reruns_after_failed_pass` (a pass that fails before writing the remainders report is redone), `test_python_env_var_does_not_change_recipes` (an exported `PYTHON` is ignored)
+- `tests/test_docker_scripts.py`: tests `docker/build_image.sh` and `docker/run_sae.sh` with a fake `docker` (logs argv; `FAKE_IMAGE_MISSING=1` makes `image inspect` fail) and, where needed, a fake `git` for `ls-remote`. build_image: resolves `MINERVA_REF` to a commit and passes both as build args; fails without a docker call for an unknown ref. run_sae: the `docker run` command (user, `HOME=/tmp`, `PYTHONPATH`, same-path mounts, no `-t` without a terminal), git-top-level vs plain models mount, a single mount for models inside the repo, forwarding only set settings (never `MINERVA_CLI_DIR`/`MINERVA_BRANCH`/`LEGO_JOURNAL`), `DATE` defaulting to the host's date, the `SKIP_LIST` mount and the missing-`SKIP_LIST` error, `--sig-proxy=false` only without a terminal (pty-based test for the terminal case), `TINI_KILL_PROCESS_GROUP=1`, finding the models' git top level without `git -C` (fake git 1.8.3), `--user` from `SUDO_UID`/`SUDO_GID` under sudo, usage errors, refusing `REBUILD_MINERVA`, and building a missing image

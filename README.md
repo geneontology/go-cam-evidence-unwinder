@@ -75,3 +75,29 @@ python src/gocam_unwinder/gocam_ttl.py \
 ```
 
 This is useful when processing many models, as it prevents the statistics report from being mixed with the "Split evidence" progress messages.
+
+### Running the SAE GPAD export in Docker
+
+`export_sae_gpads.sh` (issue #30) needs Python 3.10, Java and a minerva-cli built from minerva's `dev` branch. On a machine that only has Docker, use the image in `docker/`:
+
+```bash
+# Build the image: Python 3.10, Java 17, make/git/wget, and minerva-cli built from
+# minerva's dev branch (MINERVA_REF=<branch> to build another branch). Re-run it to
+# pick up new minerva commits; the minerva build is reused until the branch moves.
+docker/build_image.sh
+
+# Run the export (builds the image first if it is missing). Outputs go to
+# target_YYYYMMDD/ in this checkout, as with ./export_sae_gpads.sh.
+docker/run_sae.sh /path/to/noctua-models/models
+
+# The script's settings pass through, e.g.
+DATE=20261215 MINERVA_CLI_MEMORY=16G docker/run_sae.sh /path/to/noctua-models/models
+```
+
+- Needs Docker 17.05 or newer (multi-stage builds); check with `docker version`.
+- The container runs as your user (under `sudo`, as the user who ran sudo), so output files are owned by you. This checkout is mounted read-write and the noctua-models checkout read-only, each at its own path.
+- Forwarded settings: `DATE` (defaults to today on the host; the container's clock is UTC), `SAE_GROUPS`, `ALLOWED_EXTRA_GROUPS`, `MF_CAUSAL_EXEMPT_GROUPS`, `MINERVA_CLI_MEMORY`, `REFERENCE_ONLY_EVIDENCE`, `SKIP_LIST`, `ALLOW_STALE_MINERVA`. `REBUILD_MINERVA` is not supported; re-run `docker/build_image.sh` instead. The lego journal is always `target/blazegraph-lego.jnl`.
+- Ctrl-C (or `docker stop`) stops the whole pipeline. For long runs over ssh, `nohup docker/run_sae.sh /path/to/models > run.log 2>&1 &` keeps running if the session drops; stop it with `docker stop` (find it with `docker ps --filter ancestor=gocam-unwinder-sae`).
+- `MINERVA_CLI_MEMORY` (default 12G) is minerva's Java heap and must fit in the machine's RAM.
+- The first run downloads the ontologies into `target/` and builds `target/blazegraph-lego.jnl` (slow, needs network). Copying an existing journal into `target/` skips that.
+- A same-day re-run skips the report pass (`make non_std`) when its reports are up to date.
