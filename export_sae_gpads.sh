@@ -58,6 +58,11 @@
 #   sae_gpad_missing_<DATE>.txt       selected models with no exported GPAD
 #   sae_gpad_header_only_<DATE>.txt   selected models whose GPAD has no annotation lines
 #   sae_gpad_export_provenance.txt    inputs and settings of the run
+#   non_std_pass.log                  output of step 1 when it ran in the background
+#   ro_current.json                   RO as JSON, for the GPAD -> TTL step
+#   reports/                          copies of the reports + SUMMARY.txt
+#                                     (collect_sae_reports.sh)
+# Next step: gocamgen_sae_models.sh (GPAD -> TTL). See docs/sae-pipeline.md.
 #
 # Settings (environment variables):
 #   DATE                     output tag, target_<DATE>/ (default: today, YYYYMMDD).
@@ -71,6 +76,11 @@
 #   SAE_GROUPS               default: MGI,SGD,WB,Xenbase,ZFIN (labels from groups.yaml)
 #   ALLOWED_EXTRA_GROUPS     default: GO Central
 #   MF_CAUSAL_EXEMPT_GROUPS  default: ZFIN (set empty to apply the MF->MF rule to all)
+#   SAE_PARALLEL             default: 1. Steps 1 and 2 do not depend on each other, so
+#                            step 1 runs in the background while step 2 runs (its
+#                            output goes to non_std_pass.log). 0 = one after the other,
+#                            e.g. on a machine without RAM for both (step 2 takes
+#                            MINERVA_CLI_MEMORY, step 1 a few GB).
 #   Also read by make: REFERENCE_ONLY_EVIDENCE, SKIP_LIST, LEGO_JOURNAL (see Makefile).
 
 set -euo pipefail
@@ -92,6 +102,7 @@ SAE_GROUPS=${SAE_GROUPS-MGI,SGD,WB,Xenbase,ZFIN}
 ALLOWED_EXTRA_GROUPS=${ALLOWED_EXTRA_GROUPS-GO Central}
 MF_CAUSAL_EXEMPT_GROUPS=${MF_CAUSAL_EXEMPT_GROUPS-ZFIN}
 MINERVA_BRANCH=${MINERVA_BRANCH:-dev}
+SAE_PARALLEL=${SAE_PARALLEL-1}
 
 # Pass these to every make call so make and this script agree on paths.
 MAKE_VARS=(DATE="$DATE" MODELS_DIR="$MODELS_DIR")
@@ -106,6 +117,10 @@ GPAD_EXPORT_FULL=$(mkvar GPAD_EXPORT_FULL)
 LEGO_JOURNAL=$(mkvar LEGO_JOURNAL)
 MINERVA_CLI_DIR=$(mkvar MINERVA_CLI_DIR)
 TITLE_CHANGES=$(mkvar TITLE_CHANGES)
+GO_ONTOLOGY=$(mkvar GO_ONTOLOGY)
+RO_ONTOLOGY=$(mkvar RO_ONTOLOGY)
+GROUPS_YAML=$(mkvar GROUPS_YAML)
+RO_JSON=$(mkvar RO_JSON)
 [ -n "$TARGET_DIR" ] && [ -n "$REPORT_FILE" ] && [ -n "$GPAD_EXPORT_FULL" ] && [ -n "$TITLE_CHANGES" ] \
   || die "could not read TARGET_DIR / REPORT_FILE / GPAD_EXPORT_FULL / TITLE_CHANGES from the Makefile"
 
@@ -118,6 +133,7 @@ SEL_GPAD_DIR="$TARGET_DIR/gpad_sae"
 MISSING_LIST="$TARGET_DIR/sae_gpad_missing_$DATE.txt"
 HEADER_ONLY_LIST="$TARGET_DIR/sae_gpad_header_only_$DATE.txt"
 PROVENANCE="$TARGET_DIR/sae_gpad_export_provenance.txt"
+NON_STD_PASS_LOG="$TARGET_DIR/non_std_pass.log"
 
 mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 
@@ -205,16 +221,60 @@ allowed_extra_groups=$ALLOWED_EXTRA_GROUPS
 mf_causal_exempt_groups=$MF_CAUSAL_EXEMPT_GROUPS
 EOF
 
+# All downloads first, in the foreground: a network problem stops the run here, not
+# in a background job, and every ontology of the run is fetched at the same time.
+# RO_JSON is for the next step (gocamgen_sae_models.sh).
+step "Downloading ontologies and groups.yaml (skipped when already in $TARGET_DIR)"
+make "${MAKE_VARS[@]}" "$GO_ONTOLOGY" "$RO_ONTOLOGY" "$GROUPS_YAML" "$RO_JSON"
+
 # ---------------------------------------------------------------- step 1: reports
-step "Step 1/3: non-standard annotation reports (make non_std)"
-make "${MAKE_VARS[@]}" non_std
-[ -s "$REPORT_FILE" ] || die "stats report not written: $REPORT_FILE"
-[ -s "$TITLE_CHANGES" ] || die "title changes report not written: $TITLE_CHANGES"
+report_pid=""
+kill_tree() { # kill_tree <pid>: the process and everything it started
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do
+    kill_tree "$child"
+  done
+  kill "$1" 2>/dev/null || true
+}
+stop_report_pass() { # on exit: do not leave make and its Python running (about an hour)
+  if [ -n "$report_pid" ]; then
+    kill_tree "$report_pid"
+  fi
+}
+if [ "$SAE_PARALLEL" != 0 ]; then
+  step "Step 1/3: non-standard annotation reports (make non_std), in the background"
+  echo "Its output goes to $NON_STD_PASS_LOG; step 2 runs meanwhile (SAE_PARALLEL=0 to run them in turn)"
+  # The subshell says so at once if the pass fails; the exit status is checked after step 2.
+  (
+    make "${MAKE_VARS[@]}" non_std > "$NON_STD_PASS_LOG" 2>&1 || {
+      echo "ERROR: the report pass (step 1) failed; see $NON_STD_PASS_LOG" >&2
+      exit 1
+    }
+  ) &
+  report_pid=$!
+  trap stop_report_pass EXIT
+else
+  step "Step 1/3: non-standard annotation reports (make non_std)"
+  make "${MAKE_VARS[@]}" non_std
+fi
 
 # ---------------------------------------------------------------- step 2: GPADs
 step "Step 2/3: load all models into a journal and export GPAD (make gpad_export_full)"
 make "${MAKE_VARS[@]}" gpad_export_full
 [ -d "$GPAD_EXPORT_FULL" ] || die "GPAD export dir not written: $GPAD_EXPORT_FULL"
+
+if [ -n "$report_pid" ]; then
+  echo "Step 2 done; waiting for the report pass (step 1) if it is still running"
+  if ! wait "$report_pid"; then
+    tail -n 20 "$NON_STD_PASS_LOG" >&2 || true
+    report_pid=""
+    die "the report pass (step 1, make non_std) failed; its last lines are above, the rest in $NON_STD_PASS_LOG"
+  fi
+  report_pid=""
+  trap - EXIT
+fi
+[ -s "$REPORT_FILE" ] || die "stats report not written: $REPORT_FILE"
+[ -s "$TITLE_CHANGES" ] || die "title changes report not written: $TITLE_CHANGES"
 
 n_gpad=$(find "$GPAD_EXPORT_FULL" -name '*.gpad' | wc -l | tr -d ' ')
 [ "$n_gpad" -gt 0 ] || die "minerva exported no GPAD files to $GPAD_EXPORT_FULL"
@@ -349,6 +409,12 @@ echo "Selection details:  $SEL_TSV"
 echo "Titles:             $SEL_TITLES ($n_title_changed changed, listed in $SEL_TITLE_CHANGES)"
 echo "Exclusions:         $EXC_TSV"
 echo "Provenance:         $PROVENANCE"
+echo "Reports folder:     $TARGET_DIR/reports/ (start with SUMMARY.txt)"
 if [ "$n_missing" -gt 0 ]; then
   warn "$n_missing selected models have no GPAD. Either minerva failed to export them (its log says 'Inconsistent ontology' or 'Couldn't export GPAD'), or the .ttl file name differs from the model IRI."
 fi
+
+DATE="$DATE" SAE_TARGET_DIR="$TARGET_DIR" "$REPO_DIR/collect_sae_reports.sh" > /dev/null \
+  || warn "could not refresh $TARGET_DIR/reports/ (run ./collect_sae_reports.sh to see why)"
+echo
+echo "Next: GPAD -> TTL with ontobio's gocamgen: ./gocamgen_sae_models.sh (in Docker: docker/run_gocamgen.sh)"

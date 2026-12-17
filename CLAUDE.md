@@ -89,6 +89,15 @@ make -s print-REPORT_FILE DATE=20261214            # Print any Makefile variable
 docker/build_image.sh
 docker/run_sae.sh /path/to/noctua-models/models
 
+# Issue #30, the whole re-ingest (operator runbook: docs/sae-pipeline.md). Expects this
+# repo, ontobio (branch gocamgen-annotation-editor-sae) and noctua-models side by side.
+docker/check_setup.sh [models-dir]                 # OK/WARN/FAIL per prerequisite; changes nothing
+docker/run_pipeline.sh /path/to/noctua-models/models   # run_sae.sh then run_gocamgen.sh, one DATE
+docker/run_gocamgen.sh                             # GPAD -> TTL only (gocamgen_sae_models.sh in the image)
+./commit_sae_models.sh [--dry-run]                 # host, no Docker: branch sae-reingest-<DATE> + commit in noctua-models; never pushes
+docker/run_roundtrip.sh                            # optional: roundtrip_sae_models.sh (new TTL -> GPAD, compared with gpad_sae/)
+./collect_sae_reports.sh                           # refresh target_<DATE>/reports/ + SUMMARY.txt (every step calls it)
+
 # Clean up
 make clean      # Remove today's target directory
 make clean-all  # Remove all target_* directories
@@ -111,6 +120,10 @@ make clean-all  # Remove all target_* directories
 - `gpad_diff.txt` - Diff between prod and dev GPADs
 - `blazegraph-full.jnl`, `gpad_export_full/` - Issue #30: every model in `MODELS_DIR` (unsplit) and one GPAD per model (`make gpad_export_full`)
 - `gpad_sae/`, `sae_model_ids_YYYYMMDD.txt`, `sae_models_YYYYMMDD.tsv`, `sae_model_titles.tsv` (Model ID → Title lookup for the selected models, IDs without `gomodel:`), `sae_model_title_changes.tsv` (the selected models' rows of `title_changes.tsv`, same IDs), `sae_excluded_YYYYMMDD.tsv`, `sae_gpad_missing_YYYYMMDD.txt`, `sae_gpad_header_only_YYYYMMDD.txt`, `sae_gpad_export_provenance.txt` - Issue #30 selection outputs (`export_sae_gpads.sh`)
+- `ro_current.json` (`RO_JSON`; RO as obographs JSON from `purl.obolibrary.org/obo/ro.json`, for gocamgen), `non_std_pass.log` (output of the report pass when it runs in the background) - Issue #30, written by `export_sae_gpads.sh`
+- `models_sae/` (regenerated TTLs of the `converted` models only), `models_sae_incomplete/`, `gocamgen_results_YYYYMMDD.tsv` (`Model ID`, `Status` = `converted` | `incomplete` | `failed` | `no_annotations`, `Annotations`, `Detail`), `gocamgen_failures_YYYYMMDD.tsv` (the non-`converted` rows), `gocamgen.log`, `gocamgen_provenance.txt` (ontobio commit, counts; `committed_branch`/`committed_commit` once committed) - Issue #30 GPAD -> TTL step (`gocamgen_sae_models.sh`)
+- `blazegraph-sae.jnl`, `gpad_roundtrip/`, `gpad_roundtrip_diff_YYYYMMDD.tsv`, `gpad_roundtrip_diff_details_YYYYMMDD.txt` - Issue #30 optional round-trip check (`roundtrip_sae_models.sh`, `make gpad_roundtrip`)
+- `reports/` - copies of every issue #30 report plus `SUMMARY.txt` (counts per step, one line per file) and, after the commit step, `pr_body.md` (`collect_sae_reports.sh`)
 - `noctua_models_graph_counts_YYYYMMDD.tsv` - Statistics report (`--report-file`; **extended by default** — see below; use `--basic-report` for the 11 base columns only)
 - `models_split_criteria_failures_YYYYMMDD.tsv` - Criteria failure report
 - `remainders_report_YYYYMMDD.tsv` - Bucketed remainders report (`--remainders-report`; nested-extension / multi-MF-BP / ECO-differs triage)
@@ -241,6 +254,20 @@ python src/gocam_unwinder/gocam_ttl.py \
 - **delete**: when the chain departs the backbone via any other relation (e.g. `results_in_specification_of`/RO:0002356, as in `5c4605cc00000891`). Re-pointing would inherit that non-containment relation and fabricate a wrong edge (`BP ─results_in_specification_of→ deep-anatomy`), so the nested edge is **deleted** instead — its assertion triple and reified `owl:Axiom` bnode (`GoCamGraph.delete_edge()`, which returns the axiom's evidence-individual URIs). Any individual left orphaned by the deletion — the anatomy target **and** the edge's evidence individuals (the ECO nodes) — is then removed (`prune_orphan_individuals()`), so no dangling anatomy or evidence individual remains. The direct extension leaving the backbone (e.g. `BP ─results_in_specification_of→ region`) and its own evidence are kept.
 
 Each qualifying edge is handled independently; intermediate direct extensions (e.g. `BP ─occurs_in→ CL`) are kept. Annotations whose anatomy region has more than one attachment point (boundary edge) to the rest of the model — the hallmark of a complex developmental subgraph — are left entirely unchanged (and still appear in the remainders report as `Fixable=No`). Only models with at least one rewrite or deletion are written. The fix is idempotent (a second run is a no-op). `--nested-fix-report` columns: Model ID, Title, Lead Aspect, Primary Term, Old Source, Old Relation, Target, New Source, New Relation, **Action** (`rewrite`/`delete`; New Source / New Relation are blank for `delete` rows, and New Source is the extension-start individual's term for `rewrite` rows, which can differ from Primary Term). This mode is an **independent** transformation of the source models: it reads the source corpus directly (not the split output) and is mutually exclusive with `--split-evidence` in a single invocation (combining them is a hard error). The Makefile exposes it as the standalone `fix_nested_anatomy` target, which writes to its own `$(TARGET_DIR)/models_nested_fixed` directory — so running it alongside the split pipeline never conflicts.
+
+### Issue #30 step scripts
+
+The SAE re-ingest is four shell steps sharing one run folder; `docs/sae-pipeline.md` is the operator runbook.
+
+- **`sae_common.sh`** (sourced, not run): `die`/`warn`/`step`, `prov_value <file> <key>`, `count_lines`, `count_status`, and `sae_resolve_run <marker> <step>`, which sets `DATE` (default: the newest `target_*/<marker>` with a `finished=` line) and `TARGET_DIR` (`$REPO_DIR/target_$DATE`, or `SAE_TARGET_DIR` when set — tests use that, and it then requires `DATE`). Host-side scripts get their paths from it, not from `make print-...`, so they need no `make`.
+- **`export_sae_gpads.sh`**: downloads the ontologies first, then runs the report pass (`make non_std`) in the background while minerva loads the journal and exports GPAD (`SAE_PARALLEL=0` runs them in turn); a failed report pass fails the run after the export, with the tail of `non_std_pass.log`, and the EXIT trap kills the background pass's whole process tree (`kill_tree`, via `pgrep -P`). `docker/run_sae.sh` forwards `SAE_PARALLEL`.
+- **`gocamgen_sae_models.sh`**: runs ontobio's `bin/validate.py gpads2gocams` (from the checkout at `ONTOBIO_DIR`, default `../ontobio`, put first on `PYTHONPATH`) over `gpad_sae/` with `--model_annotations_dir` = the models dir recorded in the export's provenance. Refuses an unfinished export and a noctua-models checkout that is no longer at the exported commit (`ALLOW_MODELS_MOVED=1`). Records the export it converted as `export_finished=` in `gocamgen_provenance.txt`; `sae_require_current_gocamgen` (in `sae_common.sh`, used by the commit and round-trip steps) refuses when the export was re-run since. Converts into `models_sae.tmp/` and renames it to `models_sae/` only after checking one result row per GPAD and that the TTLs written are exactly the `converted` IDs. `JOBS` = worker processes (default CPUs, max 8).
+- **`commit_sae_models.sh [--dry-run]`**: needs only bash and git. Checks everything first (GPAD -> TTL finished, not already committed, checkout at the exported commit, no uncommitted/untracked files under the models dir, nothing staged anywhere in the checkout (`git commit` takes the whole index), branch absent, every TTL replaces an existing file), then `git checkout -b sae-reingest-<DATE>`, copies with one tar pipe, `git add`s the models dir and commits. A failed commit (e.g. a hook) restores the models dir and deletes the branch. Appends `committed_*` to `gocamgen_provenance.txt`, writes `reports/pr_body.md`, prints the `git push` / `gh pr create` commands. Never pushes.
+- **`roundtrip_sae_models.sh`**: `make gpad_roundtrip` (journal `blazegraph-sae.jnl` from `models_sae/`, GPAD per model into `gpad_roundtrip/`), then `src/gocam_unwinder/gpad_roundtrip.py` compares each converted model's GPAD with `gpad_sae/<id>.gpad` (header and blank lines dropped, order ignored, duplicates counted): `identical` | `different` | `missing_roundtrip` | `missing_original`. Differences do not fail the script.
+- **`collect_sae_reports.sh`**: copies the reports that exist into `reports/`, removes its copy of one that is gone, writes `SUMMARY.txt`; leaves `pr_body.md` alone.
+- **`docker/common.sh`** (sourced by `run_gocamgen.sh` and `run_roundtrip.sh`; `run_sae.sh` does not use it): builds the same `docker run` arguments as `run_sae.sh`. `run_gocamgen.sh` mounts the models' git checkout and the ontobio checkout read-only; `run_pipeline.sh` fixes `DATE` once and runs `run_sae.sh` then `run_gocamgen.sh`; `check_setup.sh` only looks (its one `docker run` is a `getent hosts` DNS probe).
+
+Tests: `tests/sae_fakes.py` (a finished export in a temp run folder, a real temp git repo as noctua-models, a fake python playing `validate.py gpads2gocams`), `tests/test_gocamgen_sae_models.py`, `tests/test_commit_sae_models.py`, `tests/test_collect_sae_reports.py`, `tests/test_gpad_roundtrip.py`, `tests/test_docker_pipeline_scripts.py` (the wrappers are copied into `tmp_path` because they look for `target_*/` next to themselves; fake `docker`).
 
 ## Planning
 

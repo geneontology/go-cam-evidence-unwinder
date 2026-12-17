@@ -76,6 +76,22 @@ python src/gocam_unwinder/gocam_ttl.py \
 
 This is useful when processing many models, as it prevents the statistics report from being mixed with the "Split evidence" progress messages.
 
+### Re-ingesting the standard-annotation (SAE) models (issue #30)
+
+The whole procedure, from three `git clone`s to a noctua-models branch ready to push,
+is in **[docs/sae-pipeline.md](docs/sae-pipeline.md)**. In short, with this repo,
+ontobio (`gocamgen-annotation-editor-sae`) and noctua-models (`master`) cloned side by side:
+
+```bash
+docker/check_setup.sh                                  # is this machine ready?
+docker/run_pipeline.sh ../noctua-models/models         # reports + GPAD export, then GPAD -> TTL
+less target_YYYYMMDD/reports/SUMMARY.txt               # all reports are in reports/
+./commit_sae_models.sh --dry-run && ./commit_sae_models.sh   # new branch + commit; prints the push / PR commands
+docker/run_roundtrip.sh                                # optional check: new TTL -> GPAD vs original GPAD
+```
+
+The section below describes the first half of `run_pipeline.sh` (`docker/run_sae.sh`) in detail.
+
 ### Running the SAE GPAD export in Docker
 
 `export_sae_gpads.sh` (issue #30) needs Python 3.10, Java and a minerva-cli built from minerva's `dev` branch. On a machine that only has Docker, use the image in `docker/`:
@@ -97,7 +113,7 @@ DATE=20261215 MINERVA_CLI_MEMORY=16G docker/run_sae.sh /path/to/noctua-models/mo
 - Needs Docker 17.05 or newer (multi-stage builds); check with `docker version`.
 - If containers can't reach the internet through Docker's default network (the build fails with `Could not resolve host: github.com`, or `docker run --rm python:3.10-slim-bookworm getent hosts github.com` prints nothing while the host resolves it), set `DOCKER_NETWORK=host` (e.g. `export DOCKER_NETWORK=host`): both scripts then build and run on the host's network. The run needs the network to download the ontologies and `groups.yaml` when they are missing from `target/`, and for some term-label lookups.
 - The container runs as your user (under `sudo`, as the user who ran sudo), so output files are owned by you. This checkout is mounted read-write and the noctua-models checkout read-only, each at its own path.
-- Forwarded settings: `DATE` (defaults to today on the host; the container's clock is UTC), `SAE_GROUPS`, `ALLOWED_EXTRA_GROUPS`, `MF_CAUSAL_EXEMPT_GROUPS`, `MINERVA_CLI_MEMORY`, `REFERENCE_ONLY_EVIDENCE`, `SKIP_LIST`, `ALLOW_STALE_MINERVA`. `REBUILD_MINERVA` is not supported; re-run `docker/build_image.sh` instead. The lego journal is always `target/blazegraph-lego.jnl`.
+- Forwarded settings: `DATE` (defaults to today on the host; the container's clock is UTC), `SAE_GROUPS`, `ALLOWED_EXTRA_GROUPS`, `MF_CAUSAL_EXEMPT_GROUPS`, `MINERVA_CLI_MEMORY`, `REFERENCE_ONLY_EVIDENCE`, `SKIP_LIST`, `ALLOW_STALE_MINERVA`, `SAE_PARALLEL`. `REBUILD_MINERVA` is not supported; re-run `docker/build_image.sh` instead. The lego journal is always `target/blazegraph-lego.jnl`.
 - Ctrl-C (or `docker stop`) stops the whole pipeline. For long runs over ssh, `nohup docker/run_sae.sh /path/to/models > run.log 2>&1 &` keeps running if the session drops; stop it with `docker stop` (find it with `docker ps --filter ancestor=gocam-unwinder-sae`).
 - `MINERVA_CLI_MEMORY` (default 12G) is minerva's Java heap and must fit in the machine's RAM.
 - The first run downloads the ontologies into `target/` and builds `target/blazegraph-lego.jnl` (slow, needs network). Copying an existing journal into `target/` skips that.

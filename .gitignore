@@ -1,2 +1,6 @@
 *.pyc
 target/*
+# Run folders and logs of the pipelines (journals are several GB)
+target_*/
+pipeline.log
+roundtrip.log

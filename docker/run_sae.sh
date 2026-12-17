@@ -14,7 +14,7 @@
 #
 # Settings forwarded to export_sae_gpads.sh when set (see its header):
 #   DATE SAE_GROUPS ALLOWED_EXTRA_GROUPS MF_CAUSAL_EXEMPT_GROUPS MINERVA_CLI_MEMORY
-#   REFERENCE_ONLY_EVIDENCE SKIP_LIST ALLOW_STALE_MINERVA
+#   REFERENCE_ONLY_EVIDENCE SKIP_LIST ALLOW_STALE_MINERVA SAE_PARALLEL
 # DATE defaults to today on this host (the container's clock is UTC).
 # A relative SKIP_LIST is relative to this repo, as on the host; an absolute one
 # outside it is mounted read-only.
@@ -53,7 +53,7 @@ DOCKER=${DOCKER:-docker}
 SAE_IMAGE=${SAE_IMAGE:-gocam-unwinder-sae}
 REPO_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
 FORWARDED=(DATE SAE_GROUPS ALLOWED_EXTRA_GROUPS MF_CAUSAL_EXEMPT_GROUPS MINERVA_CLI_MEMORY
-           REFERENCE_ONLY_EVIDENCE SKIP_LIST ALLOW_STALE_MINERVA)
+           REFERENCE_ONLY_EVIDENCE SKIP_LIST ALLOW_STALE_MINERVA SAE_PARALLEL)
 
 [ $# -eq 1 ] || die "usage: $0 /path/to/noctua-models/models"
 [ -d "$1" ] || die "models dir not found: $1"

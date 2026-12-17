@@ -15,6 +15,8 @@ MINERVA_CLI_DIR := /Users/ebertdu/go/minerva/minerva-cli
 GO_ONTOLOGY := $(TARGET_DIR)/go_current.json
 RO_ONTOLOGY := $(TARGET_DIR)/ro_current.owl
 GROUPS_YAML := $(TARGET_DIR)/groups.yaml
+# RO again, as obographs JSON: what ontobio's gocamgen reads (see gocamgen_sae_models.sh)
+RO_JSON := $(TARGET_DIR)/ro_current.json
 LEGO_JOURNAL := target/blazegraph-lego.jnl
 
 # Python interpreter for every recipe. Override on the command line only
@@ -63,7 +65,14 @@ NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
 BLAZEGRAPH_FULL := $(TARGET_DIR)/blazegraph-full.jnl
 GPAD_EXPORT_FULL := $(TARGET_DIR)/gpad_export_full
 
-# Java heap for minerva-cli in the gpad_export_full targets
+# Issue #30: the SAE models regenerated from GPAD (gocamgen_sae_models.sh), and the
+# optional round-trip check on them (roundtrip_sae_models.sh): their own journal and
+# one GPAD per model, to compare with gpad_sae/
+MODELS_SAE := $(TARGET_DIR)/models_sae
+BLAZEGRAPH_SAE := $(TARGET_DIR)/blazegraph-sae.jnl
+GPAD_ROUNDTRIP := $(TARGET_DIR)/gpad_roundtrip
+
+# Java heap for minerva-cli in the gpad_export_full and gpad_roundtrip targets
 MINERVA_CLI_MEMORY ?= 12G
 
 # Google Drive folder for published report sheets (override on the CLI if needed)
@@ -97,6 +106,12 @@ $(TARGET_DIR)/go_current.json:
 $(TARGET_DIR)/ro_current.owl:
 	mkdir -p $(@D)
 	wget http://purl.obolibrary.org/obo/ro.owl -O $@.tmp
+	mv $@.tmp $@
+
+# Download current RO ontology as obographs JSON (for ontobio's gocamgen)
+$(TARGET_DIR)/ro_current.json:
+	mkdir -p $(@D)
+	wget http://purl.obolibrary.org/obo/ro.json -O $@.tmp
 	mv $@.tmp $@
 
 # Download groups.yaml for resolving group URIs to labels
@@ -313,6 +328,33 @@ $(GPAD_EXPORT_FULL): $(BLAZEGRAPH_FULL)
 .PHONY: gpad_export_full
 gpad_export_full: $(GPAD_EXPORT_FULL)
 	@echo "GPADs for all models in $(MODELS_DIR) written to $(GPAD_EXPORT_FULL)/"
+
+# Issue #30, optional QC: load the regenerated SAE models ($(MODELS_SAE)) into their
+# own journal and export one GPAD per model, as gpad_export_full does for the
+# originals. Rebuilt when models_sae/ is replaced by a new gocamgen run.
+$(BLAZEGRAPH_SAE): $(MODELS_SAE)
+	rm -f $@ $@.tmp
+	cd $(MINERVA_CLI_DIR) && \
+	MINERVA_CLI_MEMORY=$(MINERVA_CLI_MEMORY) bin/minerva-cli.sh \
+		--import-owl-models \
+		-j $(abspath $@.tmp) \
+		-f $(abspath $(MODELS_SAE))
+	mv $@.tmp $@
+
+$(GPAD_ROUNDTRIP): $(BLAZEGRAPH_SAE)
+	rm -rf $@ $@.tmp
+	mkdir -p $@.tmp
+	cd $(MINERVA_CLI_DIR) && \
+	MINERVA_CLI_MEMORY=$(MINERVA_CLI_MEMORY) bin/minerva-cli.sh \
+		--lego-to-gpad-sparql \
+		-i $(abspath $(BLAZEGRAPH_SAE)) \
+		-ontojournal $(abspath $(LEGO_JOURNAL)) \
+		--gpad-output $(abspath $@.tmp)
+	mv $@.tmp $@
+
+.PHONY: gpad_roundtrip
+gpad_roundtrip: $(GPAD_ROUNDTRIP)
+	@echo "GPADs re-exported from $(MODELS_SAE)/ written to $(GPAD_ROUNDTRIP)/"
 
 # Print a make variable, e.g. `make -s print-REPORT_FILE DATE=20261214`. Lets
 # scripts reuse the paths defined here instead of copying them.

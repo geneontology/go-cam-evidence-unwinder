@@ -20,7 +20,7 @@ SHA = "0123456789abcdef0123456789abcdef01234567"
 # Settings run_sae.sh forwards into the container when set.
 FORWARDED = ("DATE", "SAE_GROUPS", "ALLOWED_EXTRA_GROUPS", "MF_CAUSAL_EXEMPT_GROUPS",
              "MINERVA_CLI_MEMORY", "REFERENCE_ONLY_EVIDENCE", "SKIP_LIST",
-             "LEGO_JOURNAL", "ALLOW_STALE_MINERVA")
+             "LEGO_JOURNAL", "ALLOW_STALE_MINERVA", "SAE_PARALLEL")
 # Removed from the test env so the caller's shell can't leak into a test.
 _SCRUBBED = FORWARDED + ("REBUILD_MINERVA", "MINERVA_CLI_DIR", "MINERVA_BRANCH",
                          "MINERVA_REF", "SAE_IMAGE", "FAKE_IMAGE_MISSING",
@@ -208,12 +208,12 @@ def test_run_sae_models_inside_repo_single_mount(tmp_path, fake_docker):
 
 def test_run_sae_forwards_set_settings_only(tmp_path, fake_docker):
     _, models = _models_in_git_repo(tmp_path)
-    env = dict(fake_docker.env, DATE="20991231", SAE_GROUPS="",
+    env = dict(fake_docker.env, DATE="20991231", SAE_GROUPS="", SAE_PARALLEL="0",
                MINERVA_CLI_DIR="/host/minerva", MINERVA_BRANCH="main")
     r = run_sae([str(models)], cwd=tmp_path, env=env)
     assert r.returncode == 0, r.stderr
     e = flag_values(_last_run(fake_docker), "-e")
-    assert "DATE=20991231" in e and "SAE_GROUPS=" in e
+    assert "DATE=20991231" in e and "SAE_GROUPS=" in e and "SAE_PARALLEL=0" in e
     assert not any(v.startswith(("ALLOWED_EXTRA_GROUPS", "MINERVA_CLI_DIR", "MINERVA_BRANCH"))
                    for v in e)
 
