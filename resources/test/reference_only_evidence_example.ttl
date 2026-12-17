@@ -1,0 +1,101 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dc: <http://purl.org/dc/elements/1.1/> .
+@prefix lego: <http://geneontology.org/lego/> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix m: <http://model.geneontology.org/reference_only_evidence_example/> .
+
+<http://model.geneontology.org/reference_only_evidence_example> a owl:Ontology ;
+	lego:modelstate "production" ;
+	dc:title "Reference-only evidence consistency fixture" ;
+	<http://purl.org/pav/providedBy> "http://informatics.jax.org" .
+
+lego:evidence a owl:AnnotationProperty .
+dc:date a owl:AnnotationProperty .
+
+# Five independent 2-edge annotations, each:
+#   root-MF -enabled_by-> GP   and   root-MF -part_of-> BP (inflammatory response)
+# They differ only in the evidence attached to the two edges:
+#   A  ECO differs, same PMID              -> inconsistent by default, consistent reference-only
+#   B  contributor differs, same PMID      -> inconsistent by default, consistent reference-only
+#   C  PMID differs, same ECO              -> inconsistent in both modes
+#   D  edge 1 has two same-PMID evidence with different ECOs, edge 2 has one
+#                                          -> inconsistent by default, consistent reference-only
+#   E  no dc:source on either edge, ECO differs
+#                                          -> inconsistent by default, consistent reference-only
+
+########## A: ECO differs, same PMID ##########
+m:mfA a owl:NamedIndividual , obo:GO_0003674 ;
+	obo:RO_0002333 m:gpA ;
+	obo:BFO_0000050 m:bpA .
+m:gpA a owl:NamedIndividual , <http://identifiers.org/mgi/MGI:1234567> .
+m:bpA a owl:NamedIndividual , obo:GO_0006954 .
+m:evA1 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:1111" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evA2 a owl:NamedIndividual , obo:ECO_0000315 ;
+	dc:source "PMID:1111" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+[] a owl:Axiom ; owl:annotatedSource m:mfA ; owl:annotatedProperty obo:RO_0002333 ;
+	owl:annotatedTarget m:gpA ; lego:evidence m:evA1 .
+[] a owl:Axiom ; owl:annotatedSource m:mfA ; owl:annotatedProperty obo:BFO_0000050 ;
+	owl:annotatedTarget m:bpA ; lego:evidence m:evA2 .
+
+########## B: contributor differs, same PMID ##########
+m:mfB a owl:NamedIndividual , obo:GO_0003674 ;
+	obo:RO_0002333 m:gpB ;
+	obo:BFO_0000050 m:bpB .
+m:gpB a owl:NamedIndividual , <http://identifiers.org/mgi/MGI:1234567> .
+m:bpB a owl:NamedIndividual , obo:GO_0006954 .
+m:evB1 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:2222" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evB2 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:2222" ; dc:contributor "https://orcid.org/0000-0000-0000-0002" ; dc:date "2024-01-15" .
+[] a owl:Axiom ; owl:annotatedSource m:mfB ; owl:annotatedProperty obo:RO_0002333 ;
+	owl:annotatedTarget m:gpB ; lego:evidence m:evB1 .
+[] a owl:Axiom ; owl:annotatedSource m:mfB ; owl:annotatedProperty obo:BFO_0000050 ;
+	owl:annotatedTarget m:bpB ; lego:evidence m:evB2 .
+
+########## C: PMID differs, same ECO ##########
+m:mfC a owl:NamedIndividual , obo:GO_0003674 ;
+	obo:RO_0002333 m:gpC ;
+	obo:BFO_0000050 m:bpC .
+m:gpC a owl:NamedIndividual , <http://identifiers.org/mgi/MGI:1234567> .
+m:bpC a owl:NamedIndividual , obo:GO_0006954 .
+m:evC1 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:3333" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evC2 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:4444" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+[] a owl:Axiom ; owl:annotatedSource m:mfC ; owl:annotatedProperty obo:RO_0002333 ;
+	owl:annotatedTarget m:gpC ; lego:evidence m:evC1 .
+[] a owl:Axiom ; owl:annotatedSource m:mfC ; owl:annotatedProperty obo:BFO_0000050 ;
+	owl:annotatedTarget m:bpC ; lego:evidence m:evC2 .
+
+########## D: two same-PMID evidence (different ECO) on edge 1, one on edge 2 ##########
+m:mfD a owl:NamedIndividual , obo:GO_0003674 ;
+	obo:RO_0002333 m:gpD ;
+	obo:BFO_0000050 m:bpD .
+m:gpD a owl:NamedIndividual , <http://identifiers.org/mgi/MGI:1234567> .
+m:bpD a owl:NamedIndividual , obo:GO_0006954 .
+m:evD1 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:5555" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evD2 a owl:NamedIndividual , obo:ECO_0000315 ;
+	dc:source "PMID:5555" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evD3 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:source "PMID:5555" ; dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+[] a owl:Axiom ; owl:annotatedSource m:mfD ; owl:annotatedProperty obo:RO_0002333 ;
+	owl:annotatedTarget m:gpD ; lego:evidence m:evD1 , m:evD2 .
+[] a owl:Axiom ; owl:annotatedSource m:mfD ; owl:annotatedProperty obo:BFO_0000050 ;
+	owl:annotatedTarget m:bpD ; lego:evidence m:evD3 .
+
+########## E: no dc:source on either edge, ECO differs ##########
+m:mfE a owl:NamedIndividual , obo:GO_0003674 ;
+	obo:RO_0002333 m:gpE ;
+	obo:BFO_0000050 m:bpE .
+m:gpE a owl:NamedIndividual , <http://identifiers.org/mgi/MGI:1234567> .
+m:bpE a owl:NamedIndividual , obo:GO_0006954 .
+m:evE1 a owl:NamedIndividual , obo:ECO_0000314 ;
+	dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+m:evE2 a owl:NamedIndividual , obo:ECO_0000315 ;
+	dc:contributor "https://orcid.org/0000-0000-0000-0001" ; dc:date "2024-01-15" .
+[] a owl:Axiom ; owl:annotatedSource m:mfE ; owl:annotatedProperty obo:RO_0002333 ;
+	owl:annotatedTarget m:gpE ; lego:evidence m:evE1 .
+[] a owl:Axiom ; owl:annotatedSource m:mfE ; owl:annotatedProperty obo:BFO_0000050 ;
+	owl:annotatedTarget m:bpE ; lego:evidence m:evE2 .
