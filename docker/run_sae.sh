@@ -40,7 +40,8 @@
 #     host's network. Use it where containers can't reach the internet through
 #     Docker's default bridge network (check: `docker run --rm python:3.10-slim-bookworm
 #     getent hosts github.com` prints nothing). The run downloads the ontologies and
-#     groups.yaml into target/ when missing, and looks up some term labels online.
+#     groups.yaml into its target_YYYYMMDD/ when missing, and looks up some term
+#     labels online.
 #   * Other settings: SAE_IMAGE (image tag, default gocam-unwinder-sae),
 #     DOCKER (docker command, default docker).
 

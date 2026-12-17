@@ -9,9 +9,12 @@ DATE := $(shell date +%Y%m%d)
 TARGET_DIR := target_$(DATE)
 MODELS_DIR := /Users/ebertdu/go/noctua-models/models
 MINERVA_CLI_DIR := /Users/ebertdu/go/minerva/minerva-cli
-GO_ONTOLOGY := target/go_current.json
-RO_ONTOLOGY := target/ro_current.owl
-GROUPS_YAML := target/groups.yaml
+# GO, RO and groups.yaml are downloaded into each run's $(TARGET_DIR) on its first
+# run, so the reports sit next to the exact files they were built from. The large
+# ontology journal minerva builds from go-lego.owl stays shared in target/.
+GO_ONTOLOGY := $(TARGET_DIR)/go_current.json
+RO_ONTOLOGY := $(TARGET_DIR)/ro_current.owl
+GROUPS_YAML := $(TARGET_DIR)/groups.yaml
 LEGO_JOURNAL := target/blazegraph-lego.jnl
 
 # Python interpreter for every recipe. Override on the command line only
@@ -79,20 +82,28 @@ test: target/go_20250601.json
 	mkdir -p $*
 	wget https://release.geneontology.org/2025-06-01/ontology/go.json -O $@
 
+# Per-run inputs (see GO_ONTOLOGY above). The rules name $(TARGET_DIR) rather than
+# the variables, so overriding e.g. GO_ONTOLOGY=... on the command line never
+# downloads into that path. Each downloads to $@.tmp and renames it only on
+# success, so a broken-off download leaves no file make would treat as up to date.
+
 # Download current GO ontology
-target/go_current.json:
-	mkdir -p target
-	wget https://release.geneontology.org/2025-06-01/ontology/go.json -O $@
+$(TARGET_DIR)/go_current.json:
+	mkdir -p $(@D)
+	wget https://current.geneontology.org/ontology/go.json -O $@.tmp
+	mv $@.tmp $@
 
 # Download current RO ontology
-target/ro_current.owl:
-	mkdir -p target
-	wget http://purl.obolibrary.org/obo/ro.owl -O $@
+$(TARGET_DIR)/ro_current.owl:
+	mkdir -p $(@D)
+	wget http://purl.obolibrary.org/obo/ro.owl -O $@.tmp
+	mv $@.tmp $@
 
 # Download groups.yaml for resolving group URIs to labels
-target/groups.yaml:
-	mkdir -p target
-	wget https://raw.githubusercontent.com/geneontology/go-site/master/metadata/groups.yaml -O $@
+$(TARGET_DIR)/groups.yaml:
+	mkdir -p $(@D)
+	wget https://raw.githubusercontent.com/geneontology/go-site/master/metadata/groups.yaml -O $@.tmp
+	mv $@.tmp $@
 
 # Full pipeline
 pipeline: $(GPAD_DIFF)

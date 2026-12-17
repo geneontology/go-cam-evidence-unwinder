@@ -36,8 +36,28 @@ if path_after("--remainders-report"):
         f.write("remainders\\n")
 """
 
+# Stands in for wget in the ontology download rules: logs [url, -O path], writes
+# the -O file, and with FAKE_WGET_FAIL=1 leaves a partial file and fails (as wget
+# does when a download breaks off).
+FAKEWGET = """#!{exe}
+import json, os, sys
+args = sys.argv[1:]
+out = args[args.index("-O") + 1]
+url = next(a for a in args if a.startswith("http"))
+with open({log!r}, "a") as f:
+    f.write(json.dumps([url, out]) + "\\n")
+fail = os.environ.get("FAKE_WGET_FAIL") == "1"
+with open(out, "w") as f:
+    f.write("partial" if fail else "downloaded")
+sys.exit(4 if fail else 0)
+"""
+
+GO_URL = "https://current.geneontology.org/ontology/go.json"
+RO_URL = "http://purl.obolibrary.org/obo/ro.owl"
+GROUPS_URL = "https://raw.githubusercontent.com/geneontology/go-site/master/metadata/groups.yaml"
+
 # Env vars that would change what make does if inherited from the caller.
-_SCRUBBED = ("REFERENCE_ONLY_EVIDENCE", "SKIP_LIST", "FAKE_FAIL",
+_SCRUBBED = ("REFERENCE_ONLY_EVIDENCE", "SKIP_LIST", "FAKE_FAIL", "FAKE_WGET_FAIL",
              "MAKEFLAGS", "MFLAGS", "MAKELEVEL")
 
 
@@ -58,14 +78,24 @@ class Mk:
         self.fakepy = tmp_path / "fakepy"
         self.fakepy.write_text(FAKEPY.format(exe=sys.executable, log=str(self.log)))
         self.fakepy.chmod(0o755)
+        self.bin = tmp_path / "bin"
+        self.bin.mkdir()
+        self.wget_log = tmp_path / "wget.jsonl"
+        fakewget = self.bin / "wget"
+        fakewget.write_text(FAKEWGET.format(exe=sys.executable, log=str(self.wget_log)))
+        fakewget.chmod(0o755)
 
-    def make(self, env=None, **make_vars):
+    def make(self, env=None, ontologies=True, **make_vars):
+        """ontologies=False leaves GO_ONTOLOGY/RO_ONTOLOGY/GROUPS_YAML at their
+        Makefile defaults, so make downloads them with the fake wget."""
         cmd = ["make", "-C", str(REPO), "-s", "non_std",
                f"PYTHON={self.fakepy}", f"DATE={DATE}", f"TARGET_DIR={self.out}",
                f"MODELS_DIR={self.tmp / 'models'}"]
-        cmd += [f"{k}={v}" for k, v in self.inputs.items()]
+        if ontologies:
+            cmd += [f"{k}={v}" for k, v in self.inputs.items()]
         cmd += [f"{k}={v}" for k, v in make_vars.items()]
         run_env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED}
+        run_env["PATH"] = f"{self.bin}{os.pathsep}{run_env.get('PATH', '')}"
         run_env.update(env or {})
         result = subprocess.run(cmd, env=run_env, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True)
@@ -86,6 +116,11 @@ class Mk:
         if not self.log.exists():
             return []
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def downloads(self):
+        if not self.wget_log.exists():
+            return []
+        return [json.loads(line) for line in self.wget_log.read_text().splitlines()]
 
 
 @pytest.fixture
@@ -152,6 +187,55 @@ def test_non_std_reruns_after_failed_pass(mk):
     r = mk.make()
     assert r.returncode == 0, r.stderr
     assert len(mk.calls()) == 2
+
+
+def test_non_std_downloads_ontologies_into_target_dir(mk, tmp_path):
+    # Each dated run folder gets its own GO, RO and groups.yaml, so its reports sit
+    # next to the exact ontologies they were built from.
+    out = tmp_path / "out"
+    r = mk.make(ontologies=False)
+    assert r.returncode == 0, r.stderr
+    assert sorted(url for url, _ in mk.downloads()) == sorted([GO_URL, RO_URL, GROUPS_URL])
+    for name in ("go_current.json", "ro_current.owl", "groups.yaml"):
+        assert (out / name).read_text() == "downloaded"
+    assert not list(out.glob("*.tmp"))
+    [argv] = mk.calls()
+    assert argv[argv.index("-o") + 1] == str(out / "go_current.json")
+    assert argv[argv.index("-r") + 1] == str(out / "ro_current.owl")
+    assert argv[argv.index("--groups-yaml") + 1] == str(out / "groups.yaml")
+    # A same-day re-run reuses the folder's copies (and skips the up-to-date pass).
+    assert mk.make(ontologies=False).returncode == 0
+    assert len(mk.downloads()) == 3
+    assert len(mk.calls()) == 1
+
+
+def test_failed_download_leaves_no_ontology_file(mk, tmp_path):
+    # A broken-off download must not leave a file make treats as up to date.
+    r = mk.make(env={"FAKE_WGET_FAIL": "1"}, ontologies=False)
+    assert r.returncode != 0
+    assert not (tmp_path / "out" / "go_current.json").exists()
+    assert mk.calls() == []
+    r = mk.make(ontologies=False)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "out" / "go_current.json").read_text() == "downloaded"
+    assert len(mk.calls()) == 1
+
+
+def test_lego_journal_stays_in_target():
+    # Only the small inputs move into the dated folder; the large ontology journal
+    # stays shared in target/.
+    env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED}
+
+    def var(name):
+        r = subprocess.run(["make", "-C", str(REPO), "-s", f"print-{name}", f"DATE={DATE}"],
+                           env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.strip()
+
+    assert var("LEGO_JOURNAL") == "target/blazegraph-lego.jnl"
+    assert var("GO_ONTOLOGY") == f"target_{DATE}/go_current.json"
+    assert var("RO_ONTOLOGY") == f"target_{DATE}/ro_current.owl"
+    assert var("GROUPS_YAML") == f"target_{DATE}/groups.yaml"
 
 
 def test_python_env_var_does_not_change_recipes():

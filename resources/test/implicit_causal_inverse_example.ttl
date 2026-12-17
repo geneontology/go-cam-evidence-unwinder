@@ -1,0 +1,68 @@
+@prefix :     <http://model.geneontology.org/implicit_causal_inverse_example/> .
+@prefix obo:  <http://purl.obolibrary.org/obo/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+# Implicit MF->chemical->MF causal chains written with the INVERSE (molecule-subject)
+# relations, which gocam-py's minerva translator normalizes to their MF-subject forms
+# (MOLECULAR_ASSOCIATION_INVERSE_PROPERTIES, src/gocam/translation/minerva_wrapper.py):
+#   output of RO:0002353 -> has output; input of RO:0002352 -> has input;
+#   is small molecule regulator/activator/inhibitor of RO:0012004/5/6
+#     -> has small molecule regulator/activator/inhibitor.
+# Six independent subgraphs (A-F); no individual is shared between subgraphs.
+# MFs: GO:0004333 fumarate hydratase activity (producer), GO:0004471 malate
+# dehydrogenase (decarboxylating) (NAD+) activity (consumer). Chemical: CHEBI:15589
+# (S)-malate(2-). BP: GO:0006954 inflammatory response. Edges carry no evidence --
+# only the mf_causal_mf check is under test.
+
+<http://model.geneontology.org/implicit_causal_inverse_example> a owl:Ontology ;
+	<http://geneontology.org/lego/modelstate> "production" ;
+	<http://purl.org/dc/elements/1.1/title> "Implicit causal chain (inverse relations) test fixture" ;
+	<http://purl.org/pav/providedBy> "http://informatics.jax.org" .
+
+# --- A: has_output -> is_small_molecule_activator_of (molecule -> MF) (1 link)
+#        (the shape of noctua-models 60ff660000000007)
+:a_mf1 a owl:NamedIndividual , obo:GO_0004333 ; obo:RO_0002234 :a_chem .
+:a_mf2 a owl:NamedIndividual , obo:GO_0004471 .
+:a_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0012005 :a_mf2 .
+[] a owl:Axiom ; owl:annotatedSource :a_mf1 ; owl:annotatedProperty obo:RO_0002234 ; owl:annotatedTarget :a_chem .
+[] a owl:Axiom ; owl:annotatedSource :a_chem ; owl:annotatedProperty obo:RO_0012005 ; owl:annotatedTarget :a_mf2 .
+
+# --- B: both ends inverse -- molecule output_of MF1, molecule input_of MF2 (1 link)
+:b_mf1 a owl:NamedIndividual , obo:GO_0004333 .
+:b_mf2 a owl:NamedIndividual , obo:GO_0004471 .
+:b_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0002353 :b_mf1 ; obo:RO_0002352 :b_mf2 .
+[] a owl:Axiom ; owl:annotatedSource :b_chem ; owl:annotatedProperty obo:RO_0002353 ; owl:annotatedTarget :b_mf1 .
+[] a owl:Axiom ; owl:annotatedSource :b_chem ; owl:annotatedProperty obo:RO_0002352 ; owl:annotatedTarget :b_mf2 .
+
+# --- C: fan-out to consumers via is_small_molecule_regulator_of and
+#        is_small_molecule_inhibitor_of (2 links)
+:c_mf1 a owl:NamedIndividual , obo:GO_0004333 ; obo:RO_0004008 :c_chem .
+:c_mf2 a owl:NamedIndividual , obo:GO_0004471 .
+:c_mf3 a owl:NamedIndividual , obo:GO_0004471 .
+:c_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0012004 :c_mf2 ; obo:RO_0012006 :c_mf3 .
+[] a owl:Axiom ; owl:annotatedSource :c_mf1 ; owl:annotatedProperty obo:RO_0004008 ; owl:annotatedTarget :c_chem .
+[] a owl:Axiom ; owl:annotatedSource :c_chem ; owl:annotatedProperty obo:RO_0012004 ; owl:annotatedTarget :c_mf2 .
+[] a owl:Axiom ; owl:annotatedSource :c_chem ; owl:annotatedProperty obo:RO_0012006 ; owl:annotatedTarget :c_mf3 .
+
+# --- D: the producer states the same association both ways (has_output AND
+#        output_of); one consumer via has_input (still 1 link, 3 edges)
+:d_mf1 a owl:NamedIndividual , obo:GO_0004333 ; obo:RO_0002234 :d_chem .
+:d_mf2 a owl:NamedIndividual , obo:GO_0004471 ; obo:RO_0002233 :d_chem .
+:d_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0002353 :d_mf1 .
+[] a owl:Axiom ; owl:annotatedSource :d_mf1 ; owl:annotatedProperty obo:RO_0002234 ; owl:annotatedTarget :d_chem .
+[] a owl:Axiom ; owl:annotatedSource :d_chem ; owl:annotatedProperty obo:RO_0002353 ; owl:annotatedTarget :d_mf1 .
+[] a owl:Axiom ; owl:annotatedSource :d_mf2 ; owl:annotatedProperty obo:RO_0002233 ; owl:annotatedTarget :d_chem .
+
+# --- E: self-loop through an inverse edge -- one MF outputs the molecule that is
+#        input_of the same MF (no link)
+:e_mf a owl:NamedIndividual , obo:GO_0004333 ; obo:RO_0002234 :e_chem .
+:e_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0002352 :e_mf .
+[] a owl:Axiom ; owl:annotatedSource :e_mf ; owl:annotatedProperty obo:RO_0002234 ; owl:annotatedTarget :e_chem .
+[] a owl:Axiom ; owl:annotatedSource :e_chem ; owl:annotatedProperty obo:RO_0002352 ; owl:annotatedTarget :e_mf .
+
+# --- F: inverse edge whose object is a BP, not an MF (no link)
+:f_mf1 a owl:NamedIndividual , obo:GO_0004333 ; obo:RO_0002234 :f_chem .
+:f_bp a owl:NamedIndividual , obo:GO_0006954 .
+:f_chem a owl:NamedIndividual , obo:CHEBI_15589 ; obo:RO_0002352 :f_bp .
+[] a owl:Axiom ; owl:annotatedSource :f_mf1 ; owl:annotatedProperty obo:RO_0002234 ; owl:annotatedTarget :f_chem .
+[] a owl:Axiom ; owl:annotatedSource :f_chem ; owl:annotatedProperty obo:RO_0002352 ; owl:annotatedTarget :f_bp .

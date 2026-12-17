@@ -291,6 +291,65 @@ def test_compute_model_stats_explicit_only_count_unchanged(builder):
     assert builder.compute_model_stats(g, "gomodel:x").mf_causal_edge_count == old
 
 
+INVERSE_CHAIN_FIXTURE = "resources/test/implicit_causal_inverse_example.ttl"
+INVERSE_NS = "http://model.geneontology.org/implicit_causal_inverse_example/"
+IL4I1_MODEL = "resources/test/60ff660000000007.ttl"
+IL4I1_NS = "http://model.geneontology.org/60ff660000000007/"
+
+
+def test_mf_causal_mf_flags_inverse_relation_chain_real_model(builder):
+    """60ff660000000007 (copied from noctua-models rev 323d67b3f2ca): L-amino-acid
+    oxidase (008) -has_output-> CHEBI:17640 (044) -is_small_molecule_activator_of
+    (RO:0012005)-> nuclear receptor activity (032). The consumer end is asserted
+    molecule -> MF, the inverse of has_small_molecule_activator; gocam-py
+    normalizes it and calls the chain causal."""
+    g = builder.parse_ttl(IL4I1_MODEL)
+    annot = _annot_with(g, IL4I1_NS + "60ff660000000008")
+    assert [(l.kind, str(l.source_uri), str(l.via), str(l.target_uri))
+            for l in annot.mf_causal_links] == [
+        ("implicit", IL4I1_NS + "60ff660000000008", IL4I1_NS + "60ff660000000044",
+         IL4I1_NS + "60ff660000000032"),
+    ]
+    assert _edge_sigs(annot, annot.failed_checks["mf_causal_mf"]) == {
+        ("60ff660000000008", "RO_0002234", "60ff660000000044"),
+        ("60ff660000000044", "RO_0012005", "60ff660000000032"),
+    }
+    assert builder.compute_model_stats(g, "gomodel:60ff660000000007").mf_causal_edge_count == 1
+
+
+@pytest.mark.parametrize("member, targets, n_bnodes", [
+    ("a_mf1", ["a_mf2"], 2),            # has_output -> is_small_molecule_activator_of
+    ("b_mf1", ["b_mf2"], 2),            # output_of -> input_of (both ends inverse)
+    ("c_mf1", ["c_mf2", "c_mf3"], 3),   # -> is_small_molecule_regulator_of / inhibitor_of
+    ("d_mf1", ["d_mf2"], 3),            # has_output AND output_of: one link, not two
+])
+def test_find_mf_causal_links_inverse_relations(builder, member, targets, n_bnodes):
+    """Inverse (molecule-subject) relations form chains with the producer as the
+    link source, exactly as their MF-subject forms do."""
+    g = builder.parse_ttl(INVERSE_CHAIN_FIXTURE)
+    annot = _annot_with(g, INVERSE_NS + member)
+    assert [(l.kind, str(l.source_uri), str(l.target_uri)) for l in annot.mf_causal_links] == [
+        ("implicit", INVERSE_NS + member, INVERSE_NS + t) for t in targets]
+    assert len(annot.failed_checks["mf_causal_mf"]) == n_bnodes
+    assert annot in g.non_standard_annotations
+
+
+@pytest.mark.parametrize("member", ["e_mf", "f_mf1"])
+def test_find_mf_causal_links_inverse_no_link(builder, member):
+    """A self-loop through an inverse edge (E) and an inverse edge whose object is a
+    BP, not an MF (F), are not chains."""
+    g = builder.parse_ttl(INVERSE_CHAIN_FIXTURE)
+    annot = _annot_with(g, INVERSE_NS + member)
+    assert annot.mf_causal_links == []
+    assert "mf_causal_mf" not in annot.failed_checks
+
+
+def test_compute_model_stats_counts_inverse_chain_links(builder):
+    g = builder.parse_ttl(INVERSE_CHAIN_FIXTURE)
+    # A(1) + B(1) + C(2) + D(1)
+    assert builder.compute_model_stats(g, "gomodel:inverse").mf_causal_edge_count == 5
+
+
 def test_criteria_report_includes_implicit_chain_edges(builder):
     """The criteria TSV reports the edges composing each implicit chain."""
     g = builder.parse_ttl(PYRUVATE_MODEL)

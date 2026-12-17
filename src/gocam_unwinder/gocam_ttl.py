@@ -1015,6 +1015,19 @@ class GoCamGraphBuilder:
         "http://purl.obolibrary.org/obo/RO_0012001",  # has small molecule activator
         "http://purl.obolibrary.org/obo/RO_0012002",  # has small molecule inhibitor
     })
+    # The same associations asserted molecule -> MF (subject = molecule, object =
+    # MF). gocam-py's minerva translator turns each into its MF-subject inverse
+    # before building chains (MOLECULAR_ASSOCIATION_INVERSE_PROPERTIES,
+    # src/gocam/translation/minerva_wrapper.py), so they form chains too.
+    IMPLICIT_CAUSAL_INVERSE_UPSTREAM_RELATIONS = frozenset({
+        "http://purl.obolibrary.org/obo/RO_0002353",  # output of
+    })
+    IMPLICIT_CAUSAL_INVERSE_DOWNSTREAM_RELATIONS = frozenset({
+        "http://purl.obolibrary.org/obo/RO_0002352",  # input of
+        "http://purl.obolibrary.org/obo/RO_0012004",  # is small molecule regulator of
+        "http://purl.obolibrary.org/obo/RO_0012005",  # is small molecule activator of
+        "http://purl.obolibrary.org/obo/RO_0012006",  # is small molecule inhibitor of
+    })
 
     # Gene-product identifier namespaces, keyed by the identifiers.org path
     # segment (http://identifiers.org/{key}/{id}). Sourced from the mod_id_space
@@ -1153,8 +1166,10 @@ class GoCamGraphBuilder:
           ontology (skipped when self.causal_relations is empty). One link per edge.
         - implicit: MF1 -has_(primary_)output-> M and MF2 -<downstream>-> M on the
           same molecule *individual* M, MF1 != MF2 (IMPLICIT_CAUSAL_* relation
-          sets). Not RO-gated. One link per distinct (MF1, M, MF2); its bnode_ids
-          hold every edge composing it.
+          sets). Either end may instead be asserted molecule -> MF with the
+          inverse relation (M -output_of-> MF1, M -input_of /
+          is_small_molecule_*_of-> MF2). Not RO-gated. One link per distinct
+          (MF1, M, MF2); its bnode_ids hold every edge composing it.
         """
         links = []
         if self.causal_relations:
@@ -1165,27 +1180,34 @@ class GoCamGraphBuilder:
                     links.append(MfCausalLink("explicit", edge.source_uri, edge.target_uri,
                                               edge.property_uri, frozenset({edge.bnode_id})))
 
-        # molecule individual -> MF-sourced producer / consumer edges
+        # molecule individual -> [(MF individual, bnode id)] of producers / consumers
         producers, consumers = {}, {}
         for edge in annot.edges.values():
             prop = str(edge.property_uri)
             if prop in self.IMPLICIT_CAUSAL_UPSTREAM_RELATIONS:
-                index = producers
+                index, inverse = producers, False
             elif prop in self.IMPLICIT_CAUSAL_DOWNSTREAM_RELATIONS:
-                index = consumers
+                index, inverse = consumers, False
+            elif prop in self.IMPLICIT_CAUSAL_INVERSE_UPSTREAM_RELATIONS:
+                index, inverse = producers, True
+            elif prop in self.IMPLICIT_CAUSAL_INVERSE_DOWNSTREAM_RELATIONS:
+                index, inverse = consumers, True
             else:
                 continue
-            if self.uri_is_molecular_function(edge.source_type):
-                index.setdefault(edge.target_uri, []).append(edge)
+            if inverse:  # molecule -> MF
+                mf_uri, mf_type, molecule = edge.target_uri, edge.target_type, edge.source_uri
+            else:        # MF -> molecule
+                mf_uri, mf_type, molecule = edge.source_uri, edge.source_type, edge.target_uri
+            if self.uri_is_molecular_function(mf_type):
+                index.setdefault(molecule, []).append((mf_uri, edge.bnode_id))
 
         chains = {}  # (MF1, molecule, MF2) -> set of composing bnode ids
-        for molecule, out_edges in producers.items():
-            for out_edge in out_edges:
-                for in_edge in consumers.get(molecule, []):
-                    if in_edge.source_uri == out_edge.source_uri:
+        for molecule, outputs in producers.items():
+            for mf1, out_bnode in outputs:
+                for mf2, in_bnode in consumers.get(molecule, []):
+                    if mf2 == mf1:
                         continue  # self-loop: input and output of the same activity
-                    key = (out_edge.source_uri, molecule, in_edge.source_uri)
-                    chains.setdefault(key, set()).update({out_edge.bnode_id, in_edge.bnode_id})
+                    chains.setdefault((mf1, molecule, mf2), set()).update({out_bnode, in_bnode})
         for (mf1, molecule, mf2), bnode_ids in chains.items():
             links.append(MfCausalLink("implicit", mf1, mf2, molecule, frozenset(bnode_ids)))
 
