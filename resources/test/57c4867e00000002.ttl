@@ -1,0 +1,1122 @@
+@prefix :      <http://model.geneontology.org/57c4867e00000002/> .
+@prefix pav:   <http://purl.org/pav/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix oboInOwl: <http://www.geneontology.org/formats/oboInOwl#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix layout: <http://geneontology.org/lego/hint/layout/> .
+@prefix lego:  <http://geneontology.org/lego/> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix biolink: <https://w3id.org/biolink/vocab/> .
+@prefix obo:   <http://purl.obolibrary.org/obo/> .
+@prefix gomodel: <http://model.geneontology.org/> .
+@prefix dc:    <http://purl.org/dc/elements/1.1/> .
+
+:57c82fad00000242  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+:57c7dc7500000078  a    owl:NamedIndividual , obo:GO_0045211 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099055 replaced by GO:0045211" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+obo:GO_0099056  rdfs:label  "integral component of presynaptic membrane" ;
+        oboInOwl:id  "GO:0099056" .
+
+obo:ECO_0000305  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000234 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+obo:GO_0045211  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000246 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+lego:evidence  a  owl:AnnotationProperty .
+
+skos:note  a    owl:AnnotationProperty .
+
+:57c82fad00000229  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000096 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c7dc7500000090
+] .
+
+:57c4867e00000432  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-08-31" ;
+        dc:source       "PMID:15797875" .
+
+:57c82fad00000137  a     owl:NamedIndividual , obo:GO_0048018 ;
+        layout:x         "11" ;
+        layout:y         "229.25" ;
+        obo:BFO_0000050  :57c7dc7500000075 ;
+        obo:BFO_0000066  :57c82fad00000139 ;
+        obo:RO_0002213   :57c4867e00000828 ;
+        obo:RO_0002333   :57c82fad00000160 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000120 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000444 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000225 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002213 ;
+  owl:annotatedSource    :57c82fad00000137 ;
+  owl:annotatedTarget    :57c4867e00000828
+] .
+
+:57c82fad00000087  a    owl:NamedIndividual , <http://identifiers.org/rgd/628659> ;
+        layout:x        "1773" ;
+        layout:y        "285" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-02" .
+
+:57c82fad00000237  a    owl:NamedIndividual , obo:ECO_0000306 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+lego:iuphar_id  a  owl:AnnotationProperty .
+
+:57c7dc7500000031  a    owl:NamedIndividual , obo:GO_0045211 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099055 replaced by GO:0045211" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+:57c7dc7500000152  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+skos:exactMatch  a  owl:AnnotationProperty .
+
+:57c82fad00000245  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000114 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000175 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000093 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c7dc7500000104 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000121 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000828 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c4867e00000432 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-08-31" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+:57c82fad00000111  a        owl:NamedIndividual , obo:ECO_0000305 ;
+        lego:evidence-with  "GO:0097109 GO:0099056" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID: 15797875" .
+
+:57c7dc7500000139  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+<http://identifiers.org/mgi/MGI:2179435>
+        a       owl:Class .
+
+:57c82fad00000082  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+lego:canonical_record
+        a       owl:AnnotationProperty .
+
+:57c82fad00000232  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  rdfs:label ;
+  owl:annotatedSource    <http://identifiers.org/rgd/621117> ;
+  owl:annotatedTarget    "Nlgn1 Rnor"
+] .
+
+lego:modelstate  a  owl:AnnotationProperty .
+
+:57c7dc7500000026  a    owl:NamedIndividual , obo:GO_0042734 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099056 replaced by GO:0042734" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+obo:RO_0002213  a  owl:ObjectProperty .
+
+obo:GO_0042043  a  owl:Class .
+
+xsd:string  a   rdfs:Datatype .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000237 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002213 ;
+  owl:annotatedSource    :57c4867e00000444 ;
+  owl:annotatedTarget    :57c4867e00000828
+] .
+
+:57c82fad00000119  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  rdfs:label ;
+  owl:annotatedSource    <http://identifiers.org/rgd/628659> ;
+  owl:annotatedTarget    "Nrxn1 Rnor"
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000236 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c7dc7500000104
+] .
+
+:57c82fad00000090  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+:57c82fad00000240  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+<http://identifiers.org/rgd/621117>
+        a            owl:Class ;
+        rdfs:label   "Nlgn1 Rnor" ;
+        oboInOwl:id  "RGD:621117" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000085 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c7dc7500000028
+] .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    obo:GO_0099056 ;
+  owl:annotatedTarget    "GO:0099056"
+] .
+
+lego:evidence-with  a  owl:AnnotationProperty .
+
+obo:GO_0023041  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000233 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c7dc7500000104 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+:57c7dc7500000134  a    owl:NamedIndividual , <http://identifiers.org/rgd/628659> ;
+        layout:x        "1567" ;
+        layout:y        "550" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" .
+
+:57c82fad00000248  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID: 15797875" .
+
+oboInOwl:hasDbXref  a  owl:AnnotationProperty .
+
+:57c82fad00000227  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000248 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+rdfs:seeAlso  a  owl:AnnotationProperty .
+
+:57c4867e00000451  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-08-31" ;
+        dc:source       "PMID:15797875" .
+
+obo:ECO_0000353  a  owl:Class .
+
+<http://identifiers.org/uniprot/Q9H5Y7>
+        a       owl:Class .
+
+obo:GO_0097105  a  owl:Class .
+
+:57c7dc7500000142  a    owl:NamedIndividual , <http://identifiers.org/rgd/628659> ;
+        layout:x        "1729" ;
+        layout:y        "197" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-02" .
+
+:57c82fad00000114  a        owl:NamedIndividual , obo:ECO_0000305 ;
+        lego:evidence-with  "GO:0097109 GO:0099056" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID: 15797875" .
+
+obo:GO_1904071  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000231 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c82fad00000137 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+:57c82fad00000085  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+:57c82fad00000235  a    owl:NamedIndividual , obo:ECO_0000306 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000239 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c4867e00000175
+] .
+
+:57c82fad00000122  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+obo:BFO_0000050  a  owl:ObjectProperty .
+
+<http://identifiers.org/rgd/628659>
+        a            owl:Class ;
+        rdfs:label   "Nrxn1 Rnor" ;
+        oboInOwl:id  "RGD:628659" .
+
+skos:altLabel  a  owl:AnnotationProperty .
+
+:57c4867e00000175  a     owl:NamedIndividual , obo:GO_0004888 ;
+        rdfs:comment     "is the induced neurotransmitter receptor clustering and PSD assembly indicating that this protein is involved in 'signaling' or is it just that it binds the receptors/psd proteins?" , "Automated change 2022-04-14: <http://purl.obolibrary.org/obo/GO_0099600> replaced_by <http://purl.obolibrary.org/obo/GO_0004888>" ;
+        layout:x         "1197.5" ;
+        layout:y         "210" ;
+        obo:BFO_0000050  :57c4867e00000160 , :57c4867e00000444 ;
+        obo:BFO_0000066  :57c7dc7500000026 ;
+        obo:RO_0002233   :57c82fad00000160 ;
+        obo:RO_0002333   :57c82fad00000163 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2022-04-14" .
+
+:57c82fad00000093  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+:57c82fad00000243  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    <http://identifiers.org/rgd/621117> ;
+  owl:annotatedTarget    "RGD:621117"
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000245 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+obo:ECO_0000306  a  owl:Class .
+
+pav:providedBy  a  owl:AnnotationProperty .
+
+:57c82fad00000230  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000140 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c7dc7500000133
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000235 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c7dc7500000104
+] .
+
+lego:derived  a  owl:AnnotationProperty .
+
+biolink:in_taxon  a  owl:AnnotationProperty .
+
+obo:ECO_0000314  a   owl:Class ;
+        oboInOwl:id  "IDA" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000089 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c82fad00000087
+] .
+
+obo:BFO_0000066  a  owl:ObjectProperty .
+
+:57c7dc7500000103  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+:57c82fad00000088  a    owl:NamedIndividual , <http://identifiers.org/rgd/621117> ;
+        layout:x        "1560" ;
+        layout:y        "531" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c4867e00000451 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-08-31" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+dc:source  a    owl:AnnotationProperty .
+
+:57c82fad00000238  a    owl:NamedIndividual , obo:ECO_0000306 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    <http://identifiers.org/rgd/628659> ;
+  owl:annotatedTarget    "RGD:628659"
+] .
+
+obo:RO_0002411  a  owl:ObjectProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000090 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c82fad00000088
+] .
+
+:57c82fad00000096  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000152 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c7dc7500000142
+] .
+
+layout:x  a     owl:AnnotationProperty .
+
+:57c82fad00000246  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID: 15797875" .
+
+obo:GO_0007158  a  owl:Class .
+
+:57c82fad00000225  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000228 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+dcterms:title  a  owl:AnnotationProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000247 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000175 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+:57c7dc7500000140  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000243 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    obo:ECO_0000314 ;
+  owl:annotatedTarget    "IDA"
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000119 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002411 ;
+  owl:annotatedSource    :57c4867e00000160 ;
+  owl:annotatedTarget    :57c4867e00000820
+] .
+
+:57c82fad00000083  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+:57c7dc7500000090  a    owl:NamedIndividual , <http://identifiers.org/rgd/628659> ;
+        layout:x        "18581.25" ;
+        layout:y        "75" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-02" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000103 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c7dc7500000078
+] .
+
+:57c82fad00000233  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+:57c4867e00000478  a     obo:GO_0050839 , owl:NamedIndividual ;
+        layout:x         "1407" ;
+        layout:y         "210" ;
+        obo:BFO_0000050  :57c4867e00000444 , :57c4867e00000175 , :57c4867e00000160 ;
+        obo:BFO_0000066  :57c7dc7500000028 ;
+        obo:RO_0002233   :57c82fad00000160 , :57c82fad00000088 ;
+        obo:RO_0002333   :57c82fad00000087 , :57c82fad00000163 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+:57c4867e00000820  a    owl:NamedIndividual , obo:GO_0023041 ;
+        layout:x        "1467.88330078125" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-19" .
+
+:57c7dc7500000027  a    owl:NamedIndividual , obo:GO_0042734 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099056 replaced by GO:0042734" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+<http://identifiers.org/mgi/MGI:1096391>
+        a       owl:Class .
+
+obo:GO_0007416  a  owl:Class .
+
+:57c82fad00000120  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000230 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+obo:GO_0048018  a  owl:Class .
+
+:57c82fad00000241  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+<http://identifiers.org/uniprot/P23560>
+        a       owl:Class .
+
+obo:ECO_0000033  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    obo:GO_0099600 ;
+  owl:annotatedTarget    "GO:0099600"
+] .
+
+:57c4867e00000828  a     owl:NamedIndividual , obo:GO_1904071 ;
+        layout:x         "9" ;
+        obo:BFO_0000050  :57c4867e00000160 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000094 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+:57c4867e00000444  a     owl:NamedIndividual , obo:GO_0007158 ;
+        layout:x         "494" ;
+        layout:y         "35" ;
+        obo:BFO_0000050  :57c4867e00000160 ;
+        obo:RO_0002213   :57c4867e00000828 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+obo:GO_0099055  rdfs:label  "integral component of postsynaptic membrane" ;
+        oboInOwl:id  "GO:0099055" .
+
+dc:contributor  a  owl:AnnotationProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000449 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-19" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c82fad00000137 ;
+  owl:annotatedTarget    :57c82fad00000139
+] .
+
+gomodel:57c4867e00000002
+        a                 owl:Ontology ;
+        rdfs:comment      "Automated change 2022-09-22: GO:0099056 replaced by GO:0042734" , "Rat data" , "Automated change 2022-04-14: <http://purl.obolibrary.org/obo/GO_0099600> replaced_by <http://purl.obolibrary.org/obo/GO_0004888>" , "Automated change 2022-09-22: GO:0099055 replaced by GO:0045211" ;
+        lego:modelstate   "development" ;
+        dc:contributor    "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date           "2022-09-22" ;
+        dc:title          "Neuroligin synapse induction" ;
+        oboInOwl:id       "gomodel:57c4867e00000002" ;
+        owl:versionIRI    gomodel:57c4867e00000002 ;
+        biolink:in_taxon  obo:NCBITaxon_10116 .
+
+:57c7dc7500000114  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+:57c4867e00000160  a    owl:NamedIndividual , obo:GO_0007416 ;
+        layout:x        "1013" ;
+        layout:y        "1" ;
+        obo:RO_0002411  :57c4867e00000820 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-19" .
+
+:57c82fad00000228  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000139 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c7dc7500000134
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000096 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c7dc7500000104 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+obo:GO_0004888  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000238 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c4867e00000175
+] .
+
+obo:IAO_0000115  a  owl:AnnotationProperty .
+
+dc:date  a      owl:AnnotationProperty .
+
+:57c82fad00000115  a        owl:NamedIndividual , obo:ECO_0000305 ;
+        lego:evidence-with  "GO:0097109 GO:0099056" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID: 15797875" .
+
+obo:GO_0050839  a  owl:Class .
+
+:57c82fad00000449  a        owl:NamedIndividual , obo:ECO_0000314 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-19" ;
+        dc:source           "PMID:15797875" .
+
+:57c82fad00000236  a    owl:NamedIndividual , obo:ECO_0000306 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000122 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c4867e00000160
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000241 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000175 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  rdfs:label ;
+  owl:annotatedSource    obo:GO_0099055 ;
+  owl:annotatedTarget    "integral component of postsynaptic membrane"
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000082 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c7dc7500000027
+] .
+
+:57c82fad00000094  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  oboInOwl:id ;
+  owl:annotatedSource    obo:GO_0099055 ;
+  owl:annotatedTarget    "GO:0099055"
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000232 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+:57c82fad00000244  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000227 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002213 ;
+  owl:annotatedSource    :57c7dc7500000075 ;
+  owl:annotatedTarget    :57c4867e00000828
+] .
+
+:57c4867e00000489  a     owl:NamedIndividual , obo:GO_0097109 ;
+        layout:x         "986.75" ;
+        layout:y         "211" ;
+        obo:BFO_0000050  :57c4867e00000444 , :57c4867e00000160 , :57c4867e00000175 ;
+        obo:BFO_0000066  :57c7dc7500000027 ;
+        obo:RO_0002233   :57c82fad00000160 ;
+        obo:RO_0002333   :57c7dc7500000142 , :57c82fad00000163 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+rdfs:comment  a  owl:AnnotationProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000244 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c4867e00000175 ;
+  owl:annotatedTarget    :57c82fad00000160
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000141 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c4867e00000187 ;
+  owl:annotatedTarget    :57c7dc7500000031
+] .
+
+oboInOwl:id  a  owl:AnnotationProperty .
+
+:57c82fad00000231  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  rdfs:label ;
+  owl:annotatedSource    obo:GO_0099600 ;
+  owl:annotatedTarget    "transmembrane receptor activity"
+] .
+
+obo:RO_0002233  a  owl:ObjectProperty .
+
+obo:GO_0099600  rdfs:label  "transmembrane receptor activity" ;
+        oboInOwl:id  "GO:0099600" .
+
+dc:title  a     owl:AnnotationProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c7dc7500000114 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c7dc7500000104 ;
+  owl:annotatedTarget    :57c7dc7500000107
+] .
+
+:57c82fad00000160  a    owl:NamedIndividual , <http://identifiers.org/rgd/621117> ;
+        layout:x        "515" ;
+        layout:y        "533" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-19" .
+
+obo:ECO_0000315  a  owl:Class .
+
+:57c82fad00000139  a    owl:NamedIndividual , obo:GO_0045211 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099055 replaced by GO:0045211" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+obo:GO_0097109  a  owl:Class .
+
+obo:RO_0002333  a  owl:ObjectProperty .
+
+:57c7dc7500000104  a     owl:NamedIndividual , obo:GO_0004888 ;
+        rdfs:comment     "Automated change 2022-04-14: <http://purl.obolibrary.org/obo/GO_0099600> replaced_by <http://purl.obolibrary.org/obo/GO_0004888>" ;
+        layout:x         "419" ;
+        layout:y         "215" ;
+        obo:BFO_0000050  :57c4867e00000160 , :57c4867e00000444 ;
+        obo:BFO_0000066  :57c7dc7500000107 ;
+        obo:RO_0002233   :57c82fad00000163 ;
+        obo:RO_0002333   :57c82fad00000160 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2022-04-14" .
+
+owl:versionInfo  a  owl:AnnotationProperty .
+
+:57c82fad00000089  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q62765" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+:57c7dc7500000096  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-01" ;
+        dc:source           "PMID:15797875" .
+
+:57c82fad00000239  a    owl:NamedIndividual , obo:ECO_0000306 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID:15797875" .
+
+:57c7dc7500000075  a     obo:GO_0050839 , owl:NamedIndividual ;
+        layout:x         "214" ;
+        layout:y         "217" ;
+        obo:BFO_0000050  :57c7dc7500000104 , :57c4867e00000444 , :57c4867e00000160 ;
+        obo:BFO_0000066  :57c7dc7500000078 ;
+        obo:RO_0002213   :57c4867e00000828 ;
+        obo:RO_0002233   :57c82fad00000163 , :57c7dc7500000090 ;
+        obo:RO_0002333   :57c82fad00000160 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+:57c7dc7500000133  a    owl:NamedIndividual , <http://identifiers.org/rgd/621117> ;
+        layout:x        "1777" ;
+        layout:y        "549" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-02" .
+
+layout:y  a     owl:AnnotationProperty .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000242 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+:57c82fad00000247  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-04" ;
+        dc:source       "PMID: 15797875" .
+
+[ a                      owl:Axiom ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-02" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c82fad00000137 ;
+  owl:annotatedTarget    :57c7dc7500000075
+] .
+
+obo:GO_0097104  a  owl:Class .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000229 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002233 ;
+  owl:annotatedSource    :57c7dc7500000104 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000111 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+[ a                      owl:Axiom ;
+  lego:derived           "true" ;
+  owl:annotatedProperty  rdfs:label ;
+  owl:annotatedSource    obo:GO_0099056 ;
+  owl:annotatedTarget    "integral component of presynaptic membrane"
+] .
+
+:57c7dc7500000141  a    owl:NamedIndividual , obo:ECO_0000314 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID:15797875" .
+
+obo:GO_0042734  a  owl:Class .
+
+:57c4867e00000187  a     obo:GO_0042043 , owl:NamedIndividual ;
+        layout:x         "624.38330078125" ;
+        layout:y         "216" ;
+        obo:BFO_0000050  :57c7dc7500000104 , :57c4867e00000444 , :57c4867e00000160 ;
+        obo:BFO_0000066  :57c7dc7500000031 ;
+        obo:RO_0002233   :57c7dc7500000134 , :57c82fad00000163 ;
+        obo:RO_0002333   :57c7dc7500000133 , :57c82fad00000160 ;
+        dc:contributor   "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date          "2016-09-19" .
+
+:57c82fad00000234  a        owl:NamedIndividual , obo:ECO_0000353 ;
+        lego:evidence-with  "Q63373" ;
+        dc:contributor      "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date             "2016-09-04" ;
+        dc:source           "PMID:15797875" .
+
+:57c7dc7500000028  a    owl:NamedIndividual , obo:GO_0042734 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099056 replaced by GO:0042734" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000240 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-04" ;
+  owl:annotatedProperty  obo:RO_0002333 ;
+  owl:annotatedSource    :57c4867e00000489 ;
+  owl:annotatedTarget    :57c82fad00000163
+] .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000115 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000050 ;
+  owl:annotatedSource    :57c4867e00000478 ;
+  owl:annotatedTarget    :57c4867e00000444
+] .
+
+:57c82fad00000163  a    owl:NamedIndividual , <http://identifiers.org/rgd/628659> ;
+        layout:x        "1115" ;
+        layout:y        "533" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-19" .
+
+:57c82fad00000121  a    owl:NamedIndividual , obo:ECO_0000033 ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2016-09-01" ;
+        dc:source       "PMID: 15797875" .
+
+rdfs:label  a   owl:AnnotationProperty .
+
+:57c7dc7500000107  a    owl:NamedIndividual , obo:GO_0045211 ;
+        rdfs:comment    "Automated change 2022-09-22: GO:0099055 replaced by GO:0045211" ;
+        dc:contributor  "https://orcid.org/0000-0002-9791-0064" ;
+        dc:date         "2022-09-22" .
+
+[ a                      owl:Axiom ;
+  lego:evidence          :57c82fad00000083 ;
+  dc:contributor         "https://orcid.org/0000-0002-9791-0064" ;
+  dc:date                "2016-09-01" ;
+  owl:annotatedProperty  obo:BFO_0000066 ;
+  owl:annotatedSource    :57c4867e00000175 ;
+  owl:annotatedTarget    :57c7dc7500000026
+] .

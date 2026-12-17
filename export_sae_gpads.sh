@@ -20,7 +20,9 @@
 #   * Every group on the model is in SAE_GROUPS or ALLOWED_EXTRA_GROUPS, and at least
 #     one is in SAE_GROUPS. A model with no groups, or only GO Central, is excluded.
 #   * "MF-causal->MF Edges" is 0. That column counts explicit causal MF->MF edges and
-#     implicit has_output/has_input (and small-molecule regulator) chains.
+#     implicit has_output/has_input (and small-molecule regulator) chains. The next
+#     column, "MF->MF Edges", also counts MF->MF edges of any other relation
+#     (part_of, ...); it is informational and plays no part in the selection.
 #   * Exception: a model whose SAE groups are all in MF_CAUSAL_EXEMPT_GROUPS (by
 #     default ZFIN alone, or ZFIN + GO Central) is selected whatever its MF->MF
 #     count. A model shared by ZFIN and another SAE group (e.g. ZFIN|MGI) still

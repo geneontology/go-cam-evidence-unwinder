@@ -22,7 +22,7 @@ parser.add_argument('--split-evidence', action='store_true', help="Split multi-e
 parser.add_argument('--output-dir', help="Output directory for split evidence files")
 parser.add_argument('--report-file', help="Output file for statistics report (TSV format). If not specified, output goes to stdout.")
 parser.add_argument('--basic-report', action='store_true',
-                    help="Write the basic 11-column stats report instead of the default extended report")
+                    help="Write the basic 12-column stats report instead of the default extended report")
 parser.add_argument('--criteria-fail-report', help="Output file for standard annotation criteria failure report (TSV format).")
 parser.add_argument('--remainders-report', help="Output TSV file for the bucketed remainders report (non-standard / nested-extension triage)")
 parser.add_argument('--skip-prefix', action='append', dest='skip_prefixes', metavar='PREFIX',
@@ -236,7 +236,8 @@ class ModelStats:
     non_standard_count: int
     multi_evidence_count: int            # std + non-std
     mixed_annotation_type: bool
-    mf_causal_edge_count: int            # "MF-causal->MF Edges" (causal LINK count: explicit edges + implicit chains)
+    mf_causal_edge_count: int            # "MF-causal->MF Edges" (causal LINK count: explicit causal edges + implicit chains)
+    mf_mf_edge_count: int                # "MF->MF Edges" (every MF->MF link: explicit edges of any relation + implicit chains)
     no_evidence_edge_count: int
     modelstate: Optional[str]
     groups: List[str]                    # already resolved to labels
@@ -253,8 +254,8 @@ class ModelStats:
 
     BASE_HEADERS = ["Model ID", "Title", "Standard Annotations",
         "Non-Standard Annotations", "Multi-Evidence Annotations",
-        "Mixed Annotation Type", "MF-causal->MF Edges", "Edges w/o Evidence",
-        "Model State", "Groups", "Multi-Evidence GO Terms"]
+        "Mixed Annotation Type", "MF-causal->MF Edges", "MF->MF Edges",
+        "Edges w/o Evidence", "Model State", "Groups", "Multi-Evidence GO Terms"]
 
     @classmethod
     def base_header(cls):
@@ -264,7 +265,8 @@ class ModelStats:
         return [self.model_id, self.title, str(self.standard_count),
             str(self.non_standard_count), str(self.multi_evidence_count),
             "Yes" if self.mixed_annotation_type else "No",
-            str(self.mf_causal_edge_count), str(self.no_evidence_edge_count),
+            str(self.mf_causal_edge_count), str(self.mf_mf_edge_count),
+            str(self.no_evidence_edge_count),
             self.modelstate or "", "|".join(self.groups),
             "|".join(self.multi_evidence_go_terms)]
 
@@ -306,10 +308,11 @@ class StandardAnnotationEdge:
 
 @dataclass(frozen=True)
 class MfCausalLink:
-    """One causal MF->MF connection within an annotation (see
-    GoCamGraphBuilder.find_mf_causal_links). The "MF-causal->MF Edges" stats
-    column counts these links, not the edges that compose them."""
-    kind: str             # "explicit" (RO:0002418-family edge) | "implicit" (MF->chemical->MF chain)
+    """One MF->MF connection within an annotation. The stats columns count these
+    links, not the edges that compose them: "MF-causal->MF Edges" the causal ones
+    (GoCamGraphBuilder.find_mf_causal_links), "MF->MF Edges" all of them
+    (GoCamGraphBuilder.find_mf_mf_links)."""
+    kind: str             # "explicit" (one MF->MF edge) | "implicit" (MF->chemical->MF chain)
     source_uri: URIRef    # upstream MF individual
     target_uri: URIRef    # downstream MF individual
     via: URIRef           # explicit: relation URI; implicit: shared molecule individual URI
@@ -322,6 +325,7 @@ class StandardAnnotation:
         self.individuals = set()
         self.failed_checks = None
         self.mf_causal_links = []  # List[MfCausalLink], set by the mf_causal_mf check
+        self.mf_mf_links = []      # List[MfCausalLink]: every MF->MF link, causal or not (report only)
 
     def add_edge(self, edge: StandardAnnotationEdge):
         self.edges[edge.bnode_id] = edge
@@ -1164,17 +1168,40 @@ class GoCamGraphBuilder:
         - explicit: an edge whose relation is in the causally_upstream_of_or_within
           (RO:0002418) family with MF source and MF target types. Requires the RO
           ontology (skipped when self.causal_relations is empty). One link per edge.
+          An MF->MF edge with any other relation (part_of, has_part, ...) is not
+          causal; find_mf_mf_links() counts those too.
         - implicit: MF1 -has_(primary_)output-> M and MF2 -<downstream>-> M on the
           same molecule *individual* M, MF1 != MF2 (IMPLICIT_CAUSAL_* relation
           sets). Either end may instead be asserted molecule -> MF with the
           inverse relation (M -output_of-> MF1, M -input_of /
           is_small_molecule_*_of-> MF2). Not RO-gated. One link per distinct
           (MF1, M, MF2); its bnode_ids hold every edge composing it.
+
+        These links drive the mf_causal_mf check and "MF-causal->MF Edges".
         """
+        return self._find_mf_links(annot, any_relation=False)
+
+    def find_mf_mf_links(self, annot: "StandardAnnotation") -> List[MfCausalLink]:
+        """
+        Return every MF->MF link in the annotation, causal or not, in the same
+        order as find_mf_causal_links(): its implicit chains, plus one explicit
+        link per edge with MF source and MF target types whatever the relation
+        (part_of and has_part count like the causal relations; not RO-gated).
+        This is what gocam-py connects activities by: it makes a causal
+        association of every MF -> MF fact
+        (minerva_wrapper._process_causal_associations has no relation filter).
+
+        Report only ("MF->MF Edges"): these links fail no check.
+        """
+        return self._find_mf_links(annot, any_relation=True)
+
+    def _find_mf_links(self, annot: "StandardAnnotation", any_relation: bool) -> List[MfCausalLink]:
+        """Explicit MF->MF edges (any relation, or only the RO:0002418 family) plus
+        the implicit MF->chemical->MF chains. See the two public methods."""
         links = []
-        if self.causal_relations:
+        if any_relation or self.causal_relations:
             for edge in annot.edges.values():
-                if (self.uri_is_causal_relation(edge.property_uri)
+                if ((any_relation or self.uri_is_causal_relation(edge.property_uri))
                         and self.uri_is_molecular_function(edge.source_type)
                         and self.uri_is_molecular_function(edge.target_type)):
                     links.append(MfCausalLink("explicit", edge.source_uri, edge.target_uri,
@@ -1802,6 +1829,9 @@ class GoCamGraphBuilder:
         # causal LINKS (explicit edges + implicit chains), not composing edges;
         # any annotation with a link fails mf_causal_mf, so nonstd is complete
         mf_causal_edges = sum(len(a.mf_causal_links) for a in nonstd)
+        # every MF->MF link, causal or not. A non-causal one (MF -part_of-> MF)
+        # fails no check, so standard annotations are counted too
+        mf_mf_edges = sum(len(a.mf_mf_links) for a in all_annots)
         no_ev_edges = sum(1 for a in all_annots
                           for e in a.edges.values() if not e.evidence_uris)
 
@@ -1813,6 +1843,7 @@ class GoCamGraphBuilder:
             multi_evidence_count=std_multi + nonstd_multi,
             mixed_annotation_type=bool(std) and bool(nonstd),
             mf_causal_edge_count=mf_causal_edges,
+            mf_mf_edge_count=mf_mf_edges,
             no_evidence_edge_count=no_ev_edges,
             modelstate=gocam.modelstate,
             groups=list(gocam.groups or []),
@@ -1907,6 +1938,9 @@ class GoCamGraphBuilder:
             # a link is recorded; the links themselves are kept on the annotation
             # so the stats report can count links rather than edges.
             std_annot.mf_causal_links = self.find_mf_causal_links(std_annot)
+            # Every MF->MF link, whatever the relation: kept for the "MF->MF Edges"
+            # report column only, it fails no check.
+            std_annot.mf_mf_links = self.find_mf_mf_links(std_annot)
             if std_annot.mf_causal_links:
                 failed_checks["mf_causal_mf"] = set().union(
                     *(link.bnode_ids for link in std_annot.mf_causal_links))

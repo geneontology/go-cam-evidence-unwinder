@@ -258,19 +258,87 @@ def test_find_mf_causal_links_no_link(builder, member):
 
 
 def test_implicit_chains_detected_without_ro(builder, monkeypatch):
-    """Explicit detection is gated on RO (empty causal_relations); implicit is not."""
+    """Explicit causal detection is gated on RO (empty causal_relations); implicit
+    chains are not. The any-relation MF -> MF links need no RO at all."""
     monkeypatch.setattr(builder, "causal_relations", set())
     g = builder.parse_ttl(CHAIN_FIXTURE)
     annot = _annot_with(g, CHAIN_NS + "d_mf1")
     assert [l.kind for l in annot.mf_causal_links] == ["implicit"]
     assert _edge_sigs(annot, annot.failed_checks["mf_causal_mf"]) == {
         ("d_mf1", "RO_0004008", "d_chem"), ("d_mf2", "RO_0004009", "d_chem")}
+    assert [l.kind for l in annot.mf_mf_links] == ["explicit", "implicit"]
+
+
+NEUROLIGIN_MODEL = "resources/test/57c4867e00000002.ttl"
+NEUROLIGIN_NS = "http://model.geneontology.org/57c4867e00000002/"
+NEUROLIGIN_MF_PART_OF_MF = {
+    ("57c4867e00000187", "BFO_0000050", "57c7dc7500000104"),
+    ("57c4867e00000478", "BFO_0000050", "57c4867e00000175"),
+    ("57c7dc7500000075", "BFO_0000050", "57c7dc7500000104"),
+    ("57c4867e00000489", "BFO_0000050", "57c4867e00000175"),
+    ("57c82fad00000137", "BFO_0000050", "57c7dc7500000075"),
+}
+
+
+def test_mf_part_of_mf_edges_tracked_but_not_causal_real_model(builder):
+    """57c4867e00000002 (copied from noctua-models rev 44833dd0310b): its activities
+    are joined only by MF -part_of-> MF edges, a relation outside the
+    causally_upstream_of_or_within family. They are not causal links -- the
+    mf_causal_mf check and "MF-causal->MF Edges" ignore them -- but each is one
+    MF -> MF link, counted in "MF->MF Edges" (gocam-py makes a causal association
+    of every MF -> MF edge whatever the relation)."""
+    g = builder.parse_ttl(NEUROLIGIN_MODEL)
+    annot = _annot_with(g, NEUROLIGIN_NS + "57c4867e00000187")
+    assert annot.mf_causal_links == []
+    assert "mf_causal_mf" not in annot.failed_checks
+    loc = lambda u: str(u).rsplit("/", 1)[-1]
+    assert {(l.kind, loc(l.source_uri), loc(l.via), loc(l.target_uri))
+            for l in annot.mf_mf_links} == {
+        ("explicit", s, rel, t) for s, rel, t in NEUROLIGIN_MF_PART_OF_MF}
+    assert len(annot.mf_mf_links) == 5
+    stats = builder.compute_model_stats(g, "gomodel:57c4867e00000002")
+    assert stats.mf_causal_edge_count == 0
+    assert stats.mf_mf_edge_count == 5
+
+
+def test_mf_mf_links_include_the_causal_links(builder):
+    """Every causal link is also an MF -> MF link: subgraph D's explicit causal
+    edge and its implicit chain appear in both lists."""
+    g = builder.parse_ttl(CHAIN_FIXTURE)
+    annot = _annot_with(g, CHAIN_NS + "d_mf1")
+    assert annot.mf_mf_links == annot.mf_causal_links
+    assert [l.kind for l in annot.mf_mf_links] == ["explicit", "implicit"]
+
+
+def test_compute_model_stats_mf_mf_edge_count(builder):
+    """"MF->MF Edges" counts every MF -> MF link (any relation + implicit chains).
+    Where all the links are causal it equals "MF-causal->MF Edges"."""
+    for path, n in ((PYRUVATE_MODEL, 2), (CHAIN_FIXTURE, 6), (IL4I1_MODEL, 1),
+                    (INVERSE_CHAIN_FIXTURE, 5)):
+        stats = builder.compute_model_stats(builder.parse_ttl(path), "gomodel:x")
+        assert (stats.mf_mf_edge_count, stats.mf_causal_edge_count) == (n, n), path
+
+
+def test_mf_mf_edge_count_includes_standard_annotations(builder):
+    """A non-causal MF -> MF edge does not make its annotation non-standard, so
+    "MF->MF Edges" is summed over standard annotations too (unlike the causal
+    count, whose links always sit in non-standard annotations)."""
+    g = builder.parse_ttl("resources/test/mf_part_of_mf_example.ttl")
+    assert (len(g.standard_annotations), len(g.non_standard_annotations)) == (1, 0)
+    annot = g.standard_annotations[0]
+    assert annot.mf_causal_links == []
+    assert _edge_sigs(annot, set().union(*(l.bnode_ids for l in annot.mf_mf_links))) == {
+        ("mf1", "BFO_0000050", "mf2")}
+    stats = builder.compute_model_stats(g, "gomodel:mf_part_of_mf_example")
+    assert stats.mf_causal_edge_count == 0
+    assert stats.mf_mf_edge_count == 1
 
 
 def test_standard_annotation_default_mf_causal_links():
-    """An annotation that never went through the filter exposes an empty link list."""
+    """An annotation that never went through the filter exposes empty link lists."""
     from gocam_unwinder.gocam_ttl import StandardAnnotation
     assert StandardAnnotation().mf_causal_links == []
+    assert StandardAnnotation().mf_mf_links == []
 
 
 def test_compute_model_stats_counts_implicit_causal_links(builder):
@@ -1912,12 +1980,14 @@ def test_extension_chain_start(builder):
 
 
 def test_model_stats_base_header():
-    """base_header() is exactly today's 11-column --report-file header."""
+    """base_header() is exactly the 12-column --basic-report header: "MF->MF Edges"
+    is column 8, right after "MF-causal->MF Edges" (column 7)."""
     from gocam_unwinder.gocam_ttl import ModelStats
     assert ModelStats.base_header() == [
         "Model ID", "Title", "Standard Annotations", "Non-Standard Annotations",
         "Multi-Evidence Annotations", "Mixed Annotation Type", "MF-causal->MF Edges",
-        "Edges w/o Evidence", "Model State", "Groups", "Multi-Evidence GO Terms"]
+        "MF->MF Edges", "Edges w/o Evidence", "Model State", "Groups",
+        "Multi-Evidence GO Terms"]
 
 
 def test_model_stats_base_row_formatting():
@@ -1925,11 +1995,12 @@ def test_model_stats_base_row_formatting():
     from gocam_unwinder.gocam_ttl import ModelStats
     s = ModelStats(
         model_id="gomodel:X", title="T", standard_count=2, non_standard_count=1,
-        multi_evidence_count=3, mixed_annotation_type=True, mf_causal_edge_count=0,
+        multi_evidence_count=3, mixed_annotation_type=True, mf_causal_edge_count=4,
+        mf_mf_edge_count=6,
         no_evidence_edge_count=1, modelstate="production", groups=["MGI", "SGD"],
         multi_evidence_go_terms=["alpha", "beta"], std_multi_evidence_count=2)
     assert s.to_base_row() == [
-        "gomodel:X", "T", "2", "1", "3", "Yes", "0", "1", "production",
+        "gomodel:X", "T", "2", "1", "3", "Yes", "4", "6", "1", "production",
         "MGI|SGD", "alpha|beta"]
 
 
@@ -1939,22 +2010,23 @@ def test_model_stats_base_row_empties():
     s = ModelStats(
         model_id="gomodel:Y", title="T2", standard_count=0, non_standard_count=0,
         multi_evidence_count=0, mixed_annotation_type=False, mf_causal_edge_count=0,
+        mf_mf_edge_count=0,
         no_evidence_edge_count=0, modelstate=None, groups=[],
         multi_evidence_go_terms=[], std_multi_evidence_count=0)
     row = s.to_base_row()
-    assert row[5] == "No" and row[8] == "" and row[9] == "" and row[10] == ""
+    assert row[5] == "No" and row[9] == "" and row[10] == "" and row[11] == ""
 
 
 def test_model_stats_extended_header():
     """extended_header() = base + 5 triage columns + one fail:<name> per CHECK_NAMES."""
     from gocam_unwinder.gocam_ttl import ModelStats, CHECK_NAMES
     hdr = ModelStats.extended_header()
-    assert hdr[:11] == ModelStats.base_header()
-    assert hdr[11:16] == ["Nested MF Extensions", "Nested BP Extensions",
+    assert hdr[:12] == ModelStats.base_header()
+    assert hdr[12:17] == ["Nested MF Extensions", "Nested BP Extensions",
                           "Nested CC Extensions", "Fixable (Standard)",
                           "Fixable (Non-Standard)"]
-    assert hdr[16:] == [f"fail:{n}" for n in CHECK_NAMES]
-    assert len(hdr) == 16 + len(CHECK_NAMES)
+    assert hdr[17:] == [f"fail:{n}" for n in CHECK_NAMES]
+    assert len(hdr) == 17 + len(CHECK_NAMES)
 
 
 def test_model_stats_extended_row_failcounts_order():
@@ -1963,17 +2035,18 @@ def test_model_stats_extended_row_failcounts_order():
     s = ModelStats(
         model_id="gomodel:Z", title="T3", standard_count=1, non_standard_count=1,
         multi_evidence_count=0, mixed_annotation_type=True, mf_causal_edge_count=0,
+        mf_mf_edge_count=0,
         no_evidence_edge_count=0, modelstate="production", groups=[],
         multi_evidence_go_terms=[], std_multi_evidence_count=0,
         nested_mf_count=1, nested_bp_count=2, nested_cc_count=3,
         fixable_standard_count=4, fixable_nonstandard_count=5)
     s.failure_counts["edge_without_evidence"] = 7
     row = s.to_extended_row()
-    assert row[11:16] == ["1", "2", "3", "4", "5"]
-    idx = 16 + CHECK_NAMES.index("edge_without_evidence")
+    assert row[12:17] == ["1", "2", "3", "4", "5"]
+    idx = 17 + CHECK_NAMES.index("edge_without_evidence")
     assert row[idx] == "7"
     # every other check column is "0"
-    assert sum(1 for c in row[16:] if c == "0") == len(CHECK_NAMES) - 1
+    assert sum(1 for c in row[17:] if c == "0") == len(CHECK_NAMES) - 1
 
 
 def test_nesting_attributable_checks_subset_of_check_names():
@@ -1991,7 +2064,7 @@ def test_compute_model_stats_base(builder):
     assert stats.standard_count == 28
     assert stats.std_multi_evidence_count >= 1          # positive multi-evidence model
     row = stats.to_base_row()
-    assert len(row) == 11
+    assert len(row) == 12
     assert row[0] == "gomodel:MGI_MGI_1100089"
     assert row[2] == "28"
     # extended fields untouched on a base (extended=False) call
@@ -2163,6 +2236,26 @@ def test_report_file_basic_with_flag(builder, tmp_path, monkeypatch):
 
     header = out.read_text().splitlines()[0].split("\t")
     assert header == ModelStats.base_header()
+
+
+def test_report_file_mf_mf_edges_column(builder, tmp_path, monkeypatch):
+    """The written report has "MF->MF Edges" as column 8, right after column 7
+    "MF-causal->MF Edges". For 57c4867e00000002 (five MF -part_of-> MF edges, none
+    causal) they read 0 and 5."""
+    out = tmp_path / "stats.tsv"
+    monkeypatch.setattr("gocam_unwinder.gocam_ttl.GoCamGraphBuilder",
+                        lambda *a, **k: builder)
+    monkeypatch.setattr(sys, "argv", [
+        "gocam_ttl.py", "-m", NEUROLIGIN_MODEL, "-o", "target/go_20250601.json",
+        "-r", "resources/test/ro_20250723.owl", "--no-label-api",
+        "--report-file", str(out),
+    ])
+
+    gocam_ttl.main()
+
+    header, row = [line.split("\t") for line in out.read_text().splitlines()[:2]]
+    assert header[6:8] == ["MF-causal->MF Edges", "MF->MF Edges"]
+    assert row[6:8] == ["0", "5"]
 
 
 def test_nested_fix_report_has_new_source_column(builder, tmp_path, monkeypatch):

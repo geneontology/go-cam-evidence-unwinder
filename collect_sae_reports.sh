@@ -29,7 +29,7 @@ mkdir -p "$REPORTS"
 # name<TAB>description. Order = order in SUMMARY.txt.
 # read -d '' returns non-zero at end of input, hence || true.
 IFS= read -r -d '' FILES <<EOF || true
-noctua_models_graph_counts_$DATE.tsv	Step 1. Stats per model: standard / non-standard annotation counts, MF-causal->MF links, state, groups
+noctua_models_graph_counts_$DATE.tsv	Step 1. Stats per model: standard / non-standard annotation counts, MF-causal->MF links (col 7), all MF->MF links (col 8), state, groups
 models_split_criteria_failures_$DATE.tsv	Step 1. Every edge that fails a standard-annotation check, with the check
 remainders_report_$DATE.tsv	Step 1. Non-standard annotations sorted into triage buckets
 title_changes.tsv	Step 1. Models whose title was changed for the reports (line breaks, several titles)

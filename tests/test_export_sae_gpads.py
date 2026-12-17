@@ -177,6 +177,24 @@ def test_writes_title_changes_for_selected_models(sae):
     assert "sae_model_title_changes.tsv" in r.stdout
 
 
+def test_selection_reads_the_causal_column_not_mf_mf_edges(sae, tmp_path):
+    """The stats report also has "MF->MF Edges" (every MF -> MF link, any relation).
+    The selection keeps using "MF-causal->MF Edges": a model with 0 causal links is
+    selected whatever its MF->MF count, one with causal links is excluded."""
+    header = STATS_HEADER[:5] + ["MF->MF Edges"] + STATS_HEADER[5:]
+    _tsv(tmp_path / "stats.tsv", [
+        header,
+        ["gomodel:m_sel1", "Selected one", "3", "0", "0", "5", "production", "MGI"],
+        ["gomodel:m_sel2", "Paper PMID:1", "1", "1", "0", "0", "production", "ZFIN|GO Central"],
+        ["gomodel:m_exc", "Excluded", "1", "0", "2", "2", "production", "MGI"],
+    ])
+    r = sae.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (sae.out / f"sae_model_ids_{DATE}.txt").read_text().split() == ["m_sel1", "m_sel2"]
+    assert _read_tsv(sae.out / f"sae_excluded_{DATE}.tsv")[1:] == [
+        ["m_exc", "Excluded", "MGI", "production", "2", "mf_causal_nonzero"]]
+
+
 def test_fails_without_title_changes_report(sae):
     r = sae.run(FAKE_TITLE_CHANGES="")
     assert r.returncode != 0
