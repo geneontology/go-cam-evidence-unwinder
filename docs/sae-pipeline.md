@@ -78,10 +78,41 @@ each step and one line on what each file is. The ones to look at:
 | File | What it tells you |
 |---|---|
 | `SUMMARY.txt` | Counts per step: models selected, GPADs exported, converted / not converted |
+| `FILTERS.txt` | Every filter of the run in order, with how many models each one stopped (see below) |
+| `report_pass_skipped_<DATE>.tsv` | Model files step 1 did not analyse, so they were never candidates, with the reason |
 | `sae_models_<DATE>.tsv`, `sae_excluded_<DATE>.tsv` | Which models were selected for re-ingest, which were not, and why |
 | `gocamgen_results_<DATE>.tsv` | One row per selected model: `converted`, `incomplete`, `failed` or `no_annotations` |
 | `gocamgen_failures_<DATE>.tsv` | The rows that are not `converted`, with the reason |
 | `gocamgen.log` | Everything gocamgen printed, including per-annotation warnings |
+
+### Which models were filtered out, and where
+
+A model file can drop out at four places. `FILTERS.txt` lists them in order with the
+counts (and the settings that applied), and each step prints it at its end, so it is
+also in `pipeline.log`:
+
+1. **Report pass** (step 1). Files whose name starts with `SYNGO`, `R-HSA` or
+   `YeastPathways` (`SKIP_PREFIXES` in the Makefile), files in `SKIP_LIST`, and models
+   with modelstate `delete` are not analysed. They have no row in the stats report →
+   `report_pass_skipped_<DATE>.tsv`.
+2. **SAE selection** (step 1). From the stats report, by the groups on the model:
+   - `SAE_GROUPS` (default `MGI`, `SGD`, `WB`, `Xenbase`, `ZFIN`): the groups whose
+     models are re-ingested. A model needs at least one of them.
+   - `ALLOWED_EXTRA_GROUPS` (default `GO Central`): may be on a model next to an SAE
+     group. A model with only these is not selected.
+   - Any other group on a model (FlyBase, UniProt, ...) excludes it.
+   - The model must also have 0 `MF-causal->MF Edges`, unless all its SAE groups are in
+     `MF_CAUSAL_EXEMPT_GROUPS` (default `ZFIN`).
+
+   Models that are not selected → `sae_excluded_<DATE>.tsv`. `FILTERS.txt` shows the
+   three lists as the run used them, and counts the excluded models per group that is
+   not allowed and the selected ones per group.
+3. **GPAD export** (step 1). Selected models minerva exported no GPAD for →
+   `sae_gpad_missing_<DATE>.txt`.
+4. **GPAD → TTL** (step 2). Models that are not `converted` →
+   `gocamgen_failures_<DATE>.tsv`.
+
+To see what happened to one model: `grep -r <model-id> target_<DATE>/reports/`.
 
 Only `converted` models are replaced in noctua-models. A model that is `incomplete`
 (some annotations could not be translated), `failed` (for example a GPAD line that
@@ -177,8 +208,12 @@ Set them in front of the command, e.g. `DATE=20261216 JOBS=12 docker/run_pipelin
 | `ALLOW_MODELS_MOVED` | unset | `1` lets steps 2 and 3 go on although noctua-models is no longer at the exported commit |
 | `BRANCH` | `sae-reingest-<DATE>` | Branch the commit step creates |
 
-Selection settings (`SAE_GROUPS`, `ALLOWED_EXTRA_GROUPS`, `MF_CAUSAL_EXEMPT_GROUPS`,
-`SKIP_LIST`, ...) are described at the top of `export_sae_gpads.sh`.
+| `SAE_GROUPS` | `MGI,SGD,WB,Xenbase,ZFIN` | Groups whose models are re-ingested (comma-separated labels from `groups.yaml`) |
+| `ALLOWED_EXTRA_GROUPS` | `GO Central` | Groups allowed on a model next to an SAE group |
+| `MF_CAUSAL_EXEMPT_GROUPS` | `ZFIN` | SAE groups whose models are selected whatever their `MF-causal->MF Edges` count |
+
+The other selection settings (`SKIP_LIST`, ...) are described at the top of
+`export_sae_gpads.sh`.
 
 ## What is in `target_<DATE>/`
 
@@ -191,7 +226,7 @@ Selection settings (`SAE_GROUPS`, `ALLOWED_EXTRA_GROUPS`, `MF_CAUSAL_EXEMPT_GROU
 | `models_sae/<id>.ttl` | step 2 | The regenerated models: the input of step 3 |
 | `models_sae_incomplete/<id>.ttl` | step 2 | Partly translated models, for inspection only |
 | `gocamgen_provenance.txt` | steps 2, 3 | ontobio commit, counts; after step 3 the branch and commit |
-| `reports/` | every step | Copies of all reports, `SUMMARY.txt`, and after step 3 `pr_body.md` |
+| `reports/` | every step | Copies of all reports, `SUMMARY.txt`, `FILTERS.txt`, and after step 3 `pr_body.md` |
 | `blazegraph-full.jnl`, `blazegraph-sae.jnl` | step 1, round trip | Journals (several GB; safe to delete after the run) |
 
 A run needs about 10 GB of disk. `make clean-all` deletes every `target_*/` folder.

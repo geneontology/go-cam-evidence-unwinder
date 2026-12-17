@@ -15,6 +15,13 @@
 #   3. (this script)          select the SAE models from the stats report and copy
 #                             their GPADs to $TARGET_DIR/gpad_sae/
 #
+# Filters before the selection: the report pass (step 1) skips model files whose
+# name starts with one of the Makefile's SKIP_PREFIXES (SYNGO, R-HSA, YeastPathways),
+# those in SKIP_LIST, and models with modelstate "delete". They are listed, with the
+# reason, in report_pass_skipped_<DATE>.tsv and have no row in the stats report.
+# reports/FILTERS.txt shows every filter of the run in order, with counts; it is
+# printed at the end of this script.
+#
 # Selection (issue #30, point 2; models with modelstate "delete" are never in the
 # stats report, so they are never selected):
 #   * Every group on the model is in SAE_GROUPS or ALLOWED_EXTRA_GROUPS, and at least
@@ -56,14 +63,16 @@
 #                                     original title(s) where the lookup's title was
 #                                     flattened or other titles were dropped
 #   sae_excluded_<DATE>.tsv           models in the stats report that were not selected, with the reason
+#   report_pass_skipped_<DATE>.tsv    (written by step 1) model files not in the stats
+#                                     report, with the reason
 #   gpad_sae/                         copies of the selected models' GPADs
 #   sae_gpad_missing_<DATE>.txt       selected models with no exported GPAD
 #   sae_gpad_header_only_<DATE>.txt   selected models whose GPAD has no annotation lines
 #   sae_gpad_export_provenance.txt    inputs and settings of the run
 #   non_std_pass.log                  output of step 1 when it ran in the background
 #   ro_current.json                   RO as JSON, for the GPAD -> TTL step
-#   reports/                          copies of the reports + SUMMARY.txt
-#                                     (collect_sae_reports.sh)
+#   reports/                          copies of the reports + SUMMARY.txt and
+#                                     FILTERS.txt (collect_sae_reports.sh)
 # Next step: gocamgen_sae_models.sh (GPAD -> TTL). See docs/sae-pipeline.md.
 #
 # Settings (environment variables):
@@ -123,6 +132,7 @@ GO_ONTOLOGY=$(mkvar GO_ONTOLOGY)
 RO_ONTOLOGY=$(mkvar RO_ONTOLOGY)
 GROUPS_YAML=$(mkvar GROUPS_YAML)
 RO_JSON=$(mkvar RO_JSON)
+SKIP_PREFIXES=$(mkvar SKIP_PREFIXES)
 [ -n "$TARGET_DIR" ] && [ -n "$REPORT_FILE" ] && [ -n "$GPAD_EXPORT_FULL" ] && [ -n "$TITLE_CHANGES" ] \
   || die "could not read TARGET_DIR / REPORT_FILE / GPAD_EXPORT_FULL / TITLE_CHANGES from the Makefile"
 
@@ -218,6 +228,7 @@ minerva_jar_mtime_epoch=$(mtime "$MINERVA_JAR")
 unwinder_commit=$(git -C "$REPO_DIR" rev-parse HEAD)
 reference_only_evidence=${REFERENCE_ONLY_EVIDENCE:-}
 skip_list=${SKIP_LIST:-}
+skip_prefixes=$SKIP_PREFIXES
 sae_groups=$SAE_GROUPS
 allowed_extra_groups=$ALLOWED_EXTRA_GROUPS
 mf_causal_exempt_groups=$MF_CAUSAL_EXEMPT_GROUPS
@@ -418,5 +429,9 @@ fi
 
 DATE="$DATE" SAE_TARGET_DIR="$TARGET_DIR" "$REPO_DIR/collect_sae_reports.sh" > /dev/null \
   || warn "could not refresh $TARGET_DIR/reports/ (run ./collect_sae_reports.sh to see why)"
+if [ -f "$TARGET_DIR/reports/FILTERS.txt" ]; then
+  step "Every filter so far ($TARGET_DIR/reports/FILTERS.txt)"
+  cat "$TARGET_DIR/reports/FILTERS.txt"
+fi
 echo
 echo "Next: GPAD -> TTL with ontobio's gocamgen: ./gocamgen_sae_models.sh (in Docker: docker/run_gocamgen.sh)"

@@ -31,6 +31,9 @@ def test_converts_and_writes_outputs(run):
     assert "converted (models_sae/, goes to noctua-models):" in (run.out / "reports" / "SUMMARY.txt").read_text()
     # Says what to run next, for this DATE.
     assert f"DATE={DATE}" in r.stdout and "commit_sae_models.sh" in r.stdout
+    # The log ends with every filter so far, this step's included.
+    assert (run.out / "reports" / "FILTERS.txt").read_text().strip() in r.stdout
+    assert "Filter 4. GPAD -> TTL (ontobio gocamgen)." in r.stdout
 
 
 def test_passes_run_paths_to_ontobio(run):

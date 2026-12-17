@@ -27,6 +27,10 @@ PYTHON := python3
 # Produce via gocam-py's fetch_true_go_cams.sh, then extract success model IDs as <id>.ttl.
 # Usage: make pipeline SKIP_LIST=path/to/true_gocam_skip_list.txt
 SKIP_LIST ?=
+# Model files whose name starts with one of these are skipped by every gocam_ttl.py
+# pass (SynGO, Reactome and YeastPathways imports). They get no row in the reports.
+SKIP_PREFIXES := SYNGO R-HSA YeastPathways
+SKIP_PREFIX_ARGS = $(foreach p,$(SKIP_PREFIXES),--skip-prefix $(p))
 
 # Whether to pass --split-evidence to the unwinder. Defaults to enabled.
 # Usage: make pipeline SPLIT_EVIDENCE=     (disable)
@@ -58,6 +62,9 @@ NON_STD_LOG := $(TARGET_DIR)/remainders_report_$(DATE).log
 NON_STD_MODE := $(TARGET_DIR)/.non_std_mode
 # Models whose reported title differs from their dc:title (see `non_std`)
 TITLE_CHANGES := $(TARGET_DIR)/title_changes.tsv
+# The model files `make non_std` did not report on, with the reason (skip prefix,
+# skip list, modelstate "delete").
+SKIPPED_MODELS_REPORT := $(TARGET_DIR)/report_pass_skipped_$(DATE).tsv
 MODELS_NESTED_FIXED := $(TARGET_DIR)/models_nested_fixed
 NESTED_FIX_REPORT := $(TARGET_DIR)/nested_fixes_$(DATE).tsv
 NESTED_FIX_LOG := $(TARGET_DIR)/nested_fixes_$(DATE).log
@@ -136,9 +143,7 @@ $(MODELS_SPLIT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \
 		--groups-yaml $(GROUPS_YAML) \
-		--skip-prefix SYNGO \
-		--skip-prefix R-HSA \
-		--skip-prefix YeastPathways \
+		$(SKIP_PREFIX_ARGS) \
 		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
 		$(if $(SPLIT_EVIDENCE),--split-evidence,) \
 		--output-dir $(MODELS_SPLIT) \
@@ -228,9 +233,10 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 # writes the remainders report last, after a complete pass, so a pass that fails
 # or is interrupted leaves it missing or out of date and the next run redoes it.
 # $(NON_STD_MODE) records the settings that change the reports (reference-only
-# mode, models dir, skip list) and the title-changes path; it is rewritten only
-# when they change, which forces a re-run. (So a folder written before the
-# title-changes report existed gets one on its next run.)
+# mode, models dir, skip list, skip prefixes) and the title-changes and
+# skipped-models paths; it is rewritten only when they change, which forces a
+# re-run. (So a folder written before the title-changes or skipped-models report
+# existed gets one on its next run.)
 # Known limit: models_split and fix_nested_anatomy write the same report names.
 # If one of them runs after `non_std REFERENCE_ONLY_EVIDENCE=1` on the same day,
 # a later `non_std REFERENCE_ONLY_EVIDENCE=1` sees the reports as up to date.
@@ -238,7 +244,8 @@ $(NON_STD_MODE): FORCE
 	@mkdir -p $(TARGET_DIR)
 	@printf '%s\n' 'reference_only_evidence=$(if $(REFERENCE_ONLY_EVIDENCE),1,0)' \
 		'models_dir=$(MODELS_DIR)' 'skip_list=$(SKIP_LIST)' \
-		'title_changes=$(TITLE_CHANGES)' > $@.tmp
+		'title_changes=$(TITLE_CHANGES)' 'skip_prefixes=$(SKIP_PREFIXES)' \
+		'skipped_models=$(SKIPPED_MODELS_REPORT)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 
 $(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
@@ -247,14 +254,13 @@ $(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \
 		--groups-yaml $(GROUPS_YAML) \
-		--skip-prefix SYNGO \
-		--skip-prefix R-HSA \
-		--skip-prefix YeastPathways \
+		$(SKIP_PREFIX_ARGS) \
 		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
 		$(if $(REFERENCE_ONLY_EVIDENCE),--reference-only-evidence,) \
 		--report-file $(REPORT_FILE) \
 		--criteria-fail-report $(CRITERIA_FAIL_REPORT) \
 		--title-changes-report $(TITLE_CHANGES) \
+		--skipped-models-report $(SKIPPED_MODELS_REPORT) \
 		--remainders-report $@ \
 		| tee $(NON_STD_LOG)
 
@@ -280,9 +286,7 @@ $(MODELS_NESTED_FIXED): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML)
 		-o $(GO_ONTOLOGY) \
 		-r $(RO_ONTOLOGY) \
 		--groups-yaml $(GROUPS_YAML) \
-		--skip-prefix SYNGO \
-		--skip-prefix R-HSA \
-		--skip-prefix YeastPathways \
+		$(SKIP_PREFIX_ARGS) \
 		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
 		--fix-nested-anatomy \
 		--output-dir $(MODELS_NESTED_FIXED) \

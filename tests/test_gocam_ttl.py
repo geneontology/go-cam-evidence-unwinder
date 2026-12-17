@@ -1050,6 +1050,59 @@ def test_collect_model_files_skip_filenames(tmp_path):
     assert names == ["a.ttl", "c.ttl"]
 
 
+def test_classify_model_files_gives_the_reason_for_every_skipped_file(tmp_path):
+    from gocam_unwinder.gocam_ttl import classify_model_files
+    for name in ("a.ttl", "SYNGO_1.ttl", "R-HSA-2.ttl", "b.ttl", "c.ttl", "notes.txt"):
+        (tmp_path / name).write_text("")
+    kept, skipped = classify_model_files(
+        str(tmp_path), skip_prefixes=["SYNGO", "R-HSA", "YeastPathways"], skip_filenames={"b.ttl"},
+        model_id_filter={"a", "b", "SYNGO_1"})
+    assert kept == [str(tmp_path / "a.ttl")]
+    # (file name, reason, detail), sorted by file name. A file is skipped for the
+    # first rule that matches it; non-.ttl files are not models and not listed.
+    assert skipped == [("R-HSA-2.ttl", "skip_prefix", "R-HSA"), ("SYNGO_1.ttl", "skip_prefix", "SYNGO"),
+                       ("b.ttl", "skip_list", ""), ("c.ttl", "not_in_model_id_list", "")]
+
+
+def test_skipped_models_report_cli(builder, tmp_path, monkeypatch, capsys):
+    """--skipped-models-report lists every model file the pass did not report on,
+    with the reason; the same counts are printed at the end of the run."""
+    import shutil
+    models = tmp_path / "models"
+    models.mkdir()
+    for name in ("MGI_MGI_1100089.ttl", "SYNGO_5371.ttl", "multi_modelstate_delete_example.ttl",
+                 "contributes_to_example.ttl"):
+        shutil.copy(f"resources/test/{name}", models / name)
+    skip_list = tmp_path / "skip.txt"
+    skip_list.write_text("contributes_to_example.ttl\n")
+    stats, skipped = tmp_path / "stats.tsv", tmp_path / "skipped.tsv"
+    monkeypatch.setattr("gocam_unwinder.gocam_ttl.GoCamGraphBuilder", lambda *a, **k: builder)
+    monkeypatch.setattr(sys, "argv", [
+        "gocam_ttl.py", "-d", str(models), "-o", "target/go_20250601.json",
+        "-r", "resources/test/ro_20250723.owl", "--no-label-api", "--basic-report",
+        "--skip-prefix", "SYNGO", "--skip-prefix", "R-HSA", "--skip-file", str(skip_list),
+        "--report-file", str(stats), "--skipped-models-report", str(skipped),
+    ])
+
+    gocam_ttl.main()
+
+    assert [line.split("\t") for line in skipped.read_text().splitlines()] == [
+        ["Model ID", "Reason", "Detail"],
+        ["gomodel:SYNGO_5371", "skip_prefix", "SYNGO"],
+        ["gomodel:contributes_to_example", "skip_list", str(skip_list)],
+        ["gomodel:multi_modelstate_delete_example", "modelstate_delete", ""],
+    ]
+    assert [line.split("\t")[0] for line in stats.read_text().splitlines()[1:]] == ["gomodel:MGI_MGI_1100089"]
+    out = capsys.readouterr().out
+    for line in ("Model files (.ttl) found: 4",
+                 "Skipped, file name starts with SYNGO: 1",
+                 "Skipped, file name starts with R-HSA: 0",
+                 f"Skipped, listed in {skip_list}: 1",
+                 'Skipped, modelstate "delete": 1',
+                 "Models reported: 1"):
+        assert line in out.splitlines(), line
+
+
 def test_collect_model_files_combines_filters(tmp_path):
     from gocam_unwinder.gocam_ttl import collect_model_files
     for name in ["SYNGO_1.ttl", "keep.ttl", "skipme.ttl", "drop.ttl"]:

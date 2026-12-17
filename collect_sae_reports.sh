@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
 # collect_sae_reports.sh -- issue #30: gather a run's reports into target_<DATE>/reports/
-# and write reports/SUMMARY.txt (counts per step, and what each file is).
+# and write reports/SUMMARY.txt (counts per step, and what each file is) and
+# reports/FILTERS.txt (every filter of the run in order, from the model files in
+# noctua-models to the committed models, with how many models each one stopped).
 #
 # Usage:
 #   ./collect_sae_reports.sh              (the most recent finished export)
@@ -29,6 +31,7 @@ mkdir -p "$REPORTS"
 # name<TAB>description. Order = order in SUMMARY.txt.
 # read -d '' returns non-zero at end of input, hence || true.
 IFS= read -r -d '' FILES <<EOF || true
+report_pass_skipped_$DATE.tsv	Step 1. Model files the report pass did not analyse (so never selected), with the reason: file-name prefix, skip list, modelstate "delete"
 noctua_models_graph_counts_$DATE.tsv	Step 1. Stats per model: standard / non-standard annotation counts, MF-causal->MF links (col 7), all MF->MF links (col 8), state, groups
 models_split_criteria_failures_$DATE.tsv	Step 1. Every edge that fails a standard-annotation check, with the check
 remainders_report_$DATE.tsv	Step 1. Non-standard annotations sorted into triage buckets
@@ -115,10 +118,182 @@ else
   step3="not run (needs step 2)"
 fi
 
+# ---------------------------------------------------------------- FILTERS.txt
+SKIPPED="$TARGET_DIR/report_pass_skipped_$DATE.tsv"
+STATS="$TARGET_DIR/noctua_models_graph_counts_$DATE.tsv"
+SEL_TSV="$TARGET_DIR/sae_models_$DATE.tsv"
+EXC_TSV="$TARGET_DIR/sae_excluded_$DATE.tsv"
+
+row() { # row <label, with its indent> <count>
+  printf '%-76s %7s\n' "$1" "$2"
+}
+count_named() { # count_named <file> <column name> <value>: data rows whose column is
+  # <value> or starts with "<value>:"; "-" when there is no such file
+  if [ -f "$1" ]; then
+    awk -F'\t' -v name="$2" -v v="$3" '
+      NR == 1 { for (i = 1; i <= NF; i++) if ($i == name) c = i; next }
+      c && ($c == v || index($c, v ":") == 1) { n++ }
+      END { print n + 0 }' "$1"
+  else
+    echo "-"
+  fi
+}
+tally() { # tally <file> <column name> [prefix]: "value<TAB>count" for each distinct
+  # value of the column, most frequent first. With a prefix: only cells starting
+  # with it, and each |-separated part of the rest is counted.
+  [ -f "$1" ] || return 0
+  awk -F'\t' -v name="$2" -v prefix="${3:-}" '
+    NR == 1 { for (i = 1; i <= NF; i++) if ($i == name) c = i; next }
+    !c { next }
+    prefix == "" { n[$c]++; next }
+    index($c, prefix) == 1 { m = split(substr($c, length(prefix) + 1), parts, "|")
+                             for (i = 1; i <= m; i++) n[parts[i]]++ }
+    END { for (k in n) printf "%s\t%d\n", k, n[k] }' "$1" | LC_ALL=C sort -t "$(printf '\t')" -k2,2nr -k1,1
+}
+tally_rows() { # tally_rows <indent>: format tally output read from stdin
+  local value n
+  while IFS=$'\t' read -r value n; do
+    row "$1${value:-(none)}" "$n"
+  done
+}
+is_number() { case "$1" in '' | *[!0-9]*) return 1 ;; esac; }
+group_list() { # group_list <provenance key>: "MGI,SGD" -> "MGI, SGD"; "(none)" when empty
+  value "$PROV" "$1" | awk -F',' '{
+    out = ""
+    for (i = 1; i <= NF; i++) { g = $i; gsub(/^[ \t]+|[ \t]+$/, "", g); if (g != "") out = out (out == "" ? "" : ", ") g }
+  } END { print (out == "" ? "(none)" : out) }'
+}
+
+write_filters() {
+  local total n_stats n_skipped prefixes prefix skip_list diff reason label n_sel n_converted n_committed
+
+  echo "What happened to every model file of run $DATE, filter by filter (issue #30)"
+  echo "Each filter shows how many models it stopped; \"=\" lines are what went on to the next one."
+  echo "To see what happened to one model:  grep -r <model-id> $TARGET_ABS/reports/"
+  echo
+  total=$(value "$PROV" models_ttl_count)
+  row "Model files (.ttl) in noctua-models" "${total:--}"
+  echo
+
+  echo "Filter 1. Report pass (make non_std, gocam_ttl.py): model files it does not analyse."
+  echo "They get no row in the stats report, so they can never be selected."
+  n_stats=$(lines "$STATS" 1)
+  if [ -f "$SKIPPED" ]; then
+    echo "Listed in report_pass_skipped_$DATE.tsv"
+    prefixes=$(value "$PROV" skip_prefixes)
+    if [ -z "$prefixes" ]; then   # an export that did not record them: those that stopped something
+      prefixes=$(awk -F'\t' 'NR > 1 && $2 == "skip_prefix" && !seen[$3]++ { printf "%s ", $3 }' "$SKIPPED")
+    fi
+    for prefix in $prefixes; do
+      row "    file name starts with $prefix" \
+        "$(awk -F'\t' -v p="$prefix" 'NR > 1 && $2 == "skip_prefix" && $3 == p { n++ } END { print n + 0 }' "$SKIPPED")"
+    done
+    skip_list=$(value "$PROV" skip_list)
+    row "    in SKIP_LIST (${skip_list:-not set})" "$(count_named "$SKIPPED" Reason skip_list)"
+    row '    modelstate "delete"' "$(count_named "$SKIPPED" Reason modelstate_delete)"
+    tally "$SKIPPED" Reason | while IFS=$'\t' read -r reason n; do
+      case "$reason" in
+        skip_prefix | skip_list | modelstate_delete) ;;
+        *) row "    $reason" "$n" ;;
+      esac
+    done
+    row "  = models in the stats report" "$n_stats"
+    n_skipped=$(lines "$SKIPPED" 1)
+    if is_number "$total" && is_number "$n_stats"; then
+      diff=$((total - n_stats - n_skipped))
+      if [ "$diff" -gt 0 ]; then
+        echo "NOTE: $diff model files unaccounted for: in neither the stats report nor report_pass_skipped_$DATE.tsv."
+      elif [ "$diff" -lt 0 ]; then
+        echo "NOTE: the stats report and report_pass_skipped_$DATE.tsv list $((-diff)) more models than there are model files."
+      fi
+    fi
+  else
+    if is_number "$total" && is_number "$n_stats"; then
+      echo "    $((total - n_stats)) model files are not in the stats report; this run did not record why"
+      echo "    (its report pass ran before report_pass_skipped_$DATE.tsv existed; run step 1 again to get it)."
+    else
+      echo "    not recorded for this run (no report_pass_skipped_$DATE.tsv)."
+    fi
+    row "  = models in the stats report" "$n_stats"
+  fi
+  echo
+
+  echo "Filter 2. SAE selection (export_sae_gpads.sh), from the stats report."
+  echo "It goes by the groups on the model (the stats report's Groups column) and these lists:"
+  echo "    SAE_GROUPS: $(group_list sae_groups)"
+  echo "        the groups whose models are re-ingested; a model needs at least one of them"
+  echo "    ALLOWED_EXTRA_GROUPS: $(group_list allowed_extra_groups)"
+  echo "        may be on a model next to an SAE group; a model with only these is not selected"
+  echo "    MF_CAUSAL_EXEMPT_GROUPS: $(group_list mf_causal_exempt_groups)"
+  echo "        a model whose SAE groups are all in this list is selected whatever its MF-causal->MF count"
+  echo "    Any other group on a model excludes it."
+  echo "Not selected, listed in sae_excluded_$DATE.tsv:"
+  row "    a group outside SAE_GROUPS and ALLOWED_EXTRA_GROUPS (group_not_allowed)" \
+    "$(count_named "$EXC_TSV" Reason group_not_allowed)"
+  if [ -n "$(tally "$EXC_TSV" Reason group_not_allowed:)" ]; then
+    echo "        by the group that is not allowed (a model can have several):"
+    tally "$EXC_TSV" Reason group_not_allowed: | tally_rows "            "
+  fi
+  row "    no group on the model (no_groups)" "$(count_named "$EXC_TSV" Reason no_groups)"
+  row "    no SAE group, e.g. only GO Central (no_sae_group)" "$(count_named "$EXC_TSV" Reason no_sae_group)"
+  row "    MF-causal->MF links and no exemption (mf_causal_nonzero)" "$(count_named "$EXC_TSV" Reason mf_causal_nonzero)"
+  tally "$EXC_TSV" Reason | awk -F'\t' -v OFS='\t' '{ sub(/:.*/, "", $1); n[$1] += $2 } END { for (k in n) print k, n[k] }' \
+    | LC_ALL=C sort | while IFS=$'\t' read -r reason n; do
+      case "$reason" in
+        group_not_allowed | no_groups | no_sae_group | mf_causal_nonzero) ;;
+        *) row "    $reason" "$n" ;;
+      esac
+    done
+  n_sel=$(lines "$TARGET_DIR/sae_model_ids_$DATE.txt")
+  row "  = selected for re-ingest" "$n_sel"
+  if [ -f "$SEL_TSV" ]; then
+    row "        0 MF-causal->MF links (mf_causal_zero)" "$(count_named "$SEL_TSV" Selection mf_causal_zero)"
+    row "        exempt group, any MF-causal->MF count (mf_causal_exempt_group)" \
+      "$(count_named "$SEL_TSV" Selection mf_causal_exempt_group)"
+    echo "        by the groups on the model:"
+    tally "$SEL_TSV" Groups | tally_rows "            "
+  fi
+  echo
+
+  echo "Filter 3. GPAD export (minerva), for the selected models."
+  row "    no GPAD exported by minerva (sae_gpad_missing_$DATE.txt)" "$(lines "$TARGET_DIR/sae_gpad_missing_$DATE.txt")"
+  row "  = GPADs handed to step 2 (gpad_sae/)" "$(count_files "$TARGET_DIR/gpad_sae" '*.gpad')"
+  row "        of them without annotations (sae_gpad_header_only_$DATE.txt)" \
+    "$(lines "$TARGET_DIR/sae_gpad_header_only_$DATE.txt")"
+  echo
+
+  if [ -f "$RESULTS" ]; then
+    echo "Filter 4. GPAD -> TTL (ontobio gocamgen)."
+    echo "Not regenerated, listed in gocamgen_failures_$DATE.tsv; these models keep their original TTL:"
+    row "    GPAD without annotations (no_annotations)" "$(count_col "$RESULTS" 2 no_annotations)"
+    row "    translated only in part (incomplete)" "$(count_col "$RESULTS" 2 incomplete)"
+    row "    conversion failed (failed)" "$(count_col "$RESULTS" 2 failed)"
+    n_converted=$(count_col "$RESULTS" 2 converted)
+    row "  = regenerated models (models_sae/)" "$n_converted"
+  else
+    echo "Filter 4. GPAD -> TTL (ontobio gocamgen): not run yet"
+  fi
+  echo
+
+  if [ -n "$(value "$GPROV" committed_branch)" ]; then
+    echo "Commit to noctua-models: branch $(value "$GPROV" committed_branch) @ $(value "$GPROV" committed_commit)"
+    n_committed=$(value "$GPROV" committed_files)
+    if is_number "${n_converted:-}" && is_number "$n_committed"; then
+      row "    regenerated models identical to the existing file" "$((n_converted - n_committed))"
+    fi
+    row "  = model files changed in the commit" "${n_committed:--}"
+  else
+    echo "Commit to noctua-models: not run yet"
+  fi
+}
+write_filters > "$REPORTS/FILTERS.txt.tmp"
+mv "$REPORTS/FILTERS.txt.tmp" "$REPORTS/FILTERS.txt"
+
 {
   echo "SAE re-ingest run $DATE (issue #30)"
   echo "Run folder: $TARGET_ABS"
   echo "Summary written: $(date '+%Y-%m-%dT%H:%M:%S%z')"
+  echo "Every filter of the run, with how many models each one stopped: FILTERS.txt"
   echo
   echo "Inputs"
   echo "  noctua-models:  $(value "$PROV" models_dir) @ $(value "$PROV" models_commit) ($(value "$PROV" models_branch))"
@@ -164,6 +339,7 @@ fi
   else
     echo "  (no reports yet)"
   fi
+  printf '  %s\n      %s\n' "FILTERS.txt" "All steps. Every filter in order, from the model files to the committed models, with counts"
   if [ -f "$REPORTS/pr_body.md" ]; then
     printf '  %s\n      %s\n' "pr_body.md" "Step 3. Text for the noctua-models pull request"
   fi

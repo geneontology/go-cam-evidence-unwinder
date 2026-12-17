@@ -52,6 +52,9 @@ shutil.copy(os.environ["FAKE_STATS"], path_after("--report-file"))
 open(path_after("--criteria-fail-report"), "w").close()
 if os.environ.get("FAKE_TITLE_CHANGES") and path_after("--title-changes-report"):
     shutil.copy(os.environ["FAKE_TITLE_CHANGES"], path_after("--title-changes-report"))
+if path_after("--skipped-models-report"):
+    with open(path_after("--skipped-models-report"), "w") as f:
+        f.write("Model ID\\tReason\\tDetail\\ngomodel:SYNGO_9\\tskip_prefix\\tSYNGO\\n")
 open(path_after("--remainders-report"), "w").close()
 """
 
@@ -260,3 +263,18 @@ def test_run_ends_with_reports_folder_and_next_step(sae):
     assert "Selected for re-ingest:" in summary
     assert (sae.out / "reports" / f"sae_models_{DATE}.tsv").exists()
     assert "gocamgen_sae_models.sh" in r.stdout
+
+
+def test_run_logs_every_filter(sae):
+    """The filters of the whole run -- the report pass's skips and the selection's
+    rules, with counts -- are in reports/FILTERS.txt and printed at the end."""
+    (sae.models / "SYNGO_9.ttl").write_text("")
+    r = sae.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    filters = (sae.out / "reports" / "FILTERS.txt").read_text()
+    assert "file name starts with SYNGO" in filters and "group_not_allowed" in filters
+    assert "FlyBase" in filters                      # m_exc's group, the one not allowed
+    assert filters.strip() in r.stdout
+    prov = (sae.out / "sae_gpad_export_provenance.txt").read_text().splitlines()
+    assert "skip_prefixes=SYNGO R-HSA YeastPathways" in prov
+    assert (sae.out / "reports" / f"report_pass_skipped_{DATE}.tsv").exists()

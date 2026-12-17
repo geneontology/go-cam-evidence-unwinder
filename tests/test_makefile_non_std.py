@@ -25,7 +25,8 @@ with open({log!r}, "a") as f:
     f.write(json.dumps(sys.argv) + "\\n")
 def path_after(flag):
     return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
-for flag in ("--report-file", "--criteria-fail-report", "--title-changes-report"):
+for flag in ("--report-file", "--criteria-fail-report", "--title-changes-report",
+             "--skipped-models-report"):
     if path_after(flag):
         with open(path_after(flag), "w") as f:
             f.write("report\\n")
@@ -155,6 +156,38 @@ def test_non_std_reruns_for_folder_without_title_changes(mk, tmp_path):
     assert r.returncode == 0, r.stderr
     assert len(mk.calls()) == 2
     assert (tmp_path / "out" / "title_changes.tsv").exists()
+
+
+def test_non_std_writes_the_skipped_models_report(mk, tmp_path):
+    r = mk.make()
+    assert r.returncode == 0, r.stderr
+    [argv] = mk.calls()
+    assert argv[argv.index("--skipped-models-report") + 1] == str(
+        tmp_path / "out" / f"report_pass_skipped_{DATE}.tsv")
+    # The file-name prefixes the pass skips, also readable from the Makefile.
+    assert [argv[i + 1] for i, a in enumerate(argv) if a == "--skip-prefix"] == [
+        "SYNGO", "R-HSA", "YeastPathways"]
+    printed = subprocess.run(["make", "-C", str(REPO), "-s", "--no-print-directory", "print-SKIP_PREFIXES"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    assert printed == "SYNGO R-HSA YeastPathways"
+
+
+def test_non_std_reruns_for_folder_without_skipped_models_report(mk, tmp_path):
+    # A folder whose report pass ran before the skipped-models report existed: the
+    # pass must rerun so the file gets written.
+    assert mk.make().returncode == 0
+    marker = tmp_path / "out" / ".non_std_mode"
+    old = [l for l in marker.read_text().splitlines()
+           if not l.startswith(("skipped_models=", "skip_prefixes="))]
+    assert len(old) < len(marker.read_text().splitlines())
+    marker.write_text("\n".join(old) + "\n")
+    t = marker.stat().st_mtime - 10
+    os.utime(marker, (t, t))
+    (tmp_path / "out" / f"report_pass_skipped_{DATE}.tsv").unlink()
+    r = mk.make()
+    assert r.returncode == 0, r.stderr
+    assert len(mk.calls()) == 2
+    assert (tmp_path / "out" / f"report_pass_skipped_{DATE}.tsv").exists()
 
 
 def test_non_std_skips_when_up_to_date(mk):

@@ -29,6 +29,10 @@ parser.add_argument('--skip-prefix', action='append', dest='skip_prefixes', meta
                     help="Skip files starting with PREFIX (can be specified multiple times, e.g., --skip-prefix SYNGO --skip-prefix R-HSA)")
 parser.add_argument('--skip-file', dest='skip_file', metavar='FILE',
                     help="Skip TTL files whose filename appears in FILE (one .ttl filename per line, e.g. true GO-CAM models to exclude)")
+parser.add_argument('--skipped-models-report', metavar='FILE',
+                    help="Output TSV of the model files that are not in the statistics report, with why: "
+                         "columns Model ID, Reason (skip_prefix, skip_list, not_in_model_id_list, "
+                         "modelstate_delete), Detail (the prefix, or the list file).")
 parser.add_argument('--groups-yaml', help="Path to groups.yaml for resolving group URIs to labels")
 parser.add_argument('--date-change-report', help="Output TSV file for date change report (model ID, title, original/new dates, edge labels)")
 parser.add_argument('--fix-nested-anatomy', action='store_true',
@@ -56,28 +60,42 @@ def load_skip_filenames(skip_file_path: str) -> set:
         return {line.strip() for line in f if line.strip()}
 
 
-def collect_model_files(models_folder, skip_prefixes=None, skip_filenames=None, model_id_filter=None):
-    """Return paths of .ttl files in models_folder, applying skip/filter rules.
+def classify_model_files(models_folder, skip_prefixes=None, skip_filenames=None, model_id_filter=None):
+    """Sort the .ttl files of models_folder into those to process and those skipped.
 
     - skip_prefixes: iterable of filename prefixes to skip (e.g. ["SYNGO", "R-HSA"])
     - skip_filenames: set of exact .ttl filenames to skip (e.g. true GO-CAM models)
     - model_id_filter: if not None, only include files whose stem (filename without
       ".ttl") is in this set
+
+    Returns (paths to process, skipped), where skipped is a list of
+    (filename, reason, detail) sorted by filename: reason "skip_prefix" (detail = the
+    prefix), "skip_list" or "not_in_model_id_list", the first rule that matches in
+    that order. Files that are not .ttl are not models and are in neither list.
     """
     skip_prefixes = skip_prefixes or []
     skip_filenames = skip_filenames or set()
     model_files = []
+    skipped = []
     for f in os.listdir(models_folder):
         if not f.endswith(".ttl"):
             continue
-        if any(f.startswith(prefix) for prefix in skip_prefixes):
-            continue
-        if f in skip_filenames:
-            continue
-        if model_id_filter is not None and f.replace(".ttl", "") not in model_id_filter:
-            continue
-        model_files.append(os.path.join(models_folder, f))
-    return model_files
+        prefix = next((p for p in skip_prefixes if f.startswith(p)), None)
+        if prefix is not None:
+            skipped.append((f, "skip_prefix", prefix))
+        elif f in skip_filenames:
+            skipped.append((f, "skip_list", ""))
+        elif model_id_filter is not None and f.replace(".ttl", "") not in model_id_filter:
+            skipped.append((f, "not_in_model_id_list", ""))
+        else:
+            model_files.append(os.path.join(models_folder, f))
+    return model_files, sorted(skipped)
+
+
+def collect_model_files(models_folder, skip_prefixes=None, skip_filenames=None, model_id_filter=None):
+    """Return paths of .ttl files in models_folder, applying skip/filter rules
+    (see classify_model_files, which also says what was skipped and why)."""
+    return classify_model_files(models_folder, skip_prefixes, skip_filenames, model_id_filter)[0]
 
 
 def get_relation_descendants(ro_graph: rdflib.Graph, root_relation_uri: str) -> set:
@@ -2210,15 +2228,21 @@ def main():
     skip_filenames = load_skip_filenames(args.skip_file) if args.skip_file else set()
 
     model_files = []
+    skipped_models = []   # (filename, reason, detail) of every model file not reported on
     if args.model_filename:
         model_files.append(args.model_filename)
     elif args.models_folder:
-        model_files = collect_model_files(
+        model_files, skipped_models = classify_model_files(
             args.models_folder,
             skip_prefixes=args.skip_prefixes,
             skip_filenames=skip_filenames,
             model_id_filter=model_id_filter,
         )
+        list_files = {"skip_list": args.skip_file, "not_in_model_id_list": args.pathway_id_list}
+        skipped_models = [(name, reason, list_files.get(reason) or detail)
+                          for name, reason, detail in skipped_models]
+    n_model_files = len(model_files) + len(skipped_models)
+    n_reported = 0
 
     go_cam_graph_builder = GoCamGraphBuilder(args.ontology_filename, args.ro_filename, args.groups_yaml,
                                              resolve_labels_api=not args.no_label_api,
@@ -2269,7 +2293,9 @@ def main():
 
         # Skip models marked for deletion
         if gocam_graph.modelstate == "delete":
+            skipped_models.append((os.path.basename(f), "modelstate_delete", ""))
             continue
+        n_reported += 1
 
         filename = os.path.basename(f)
         model_id = filename.split(".")[0]
@@ -2337,6 +2363,33 @@ def main():
                     fix_output_filename = os.path.splitext(f)[0] + "_nested_fixed.ttl"
                 gocam_graph.write_ttl(fix_output_filename)
                 print(f"Fixed nested anatomy for {filename} -> {fix_output_filename} ({len(nested_plan)} edges)")
+
+    # Which model files are not in the reports, and why. Written before the
+    # remainders report, which is the last file of a complete pass.
+    skipped_models.sort()
+    if args.skipped_models_report:
+        with open(args.skipped_models_report, 'w') as skipped_file:
+            print("\t".join(["Model ID", "Reason", "Detail"]), file=skipped_file)
+            for name, reason, detail in skipped_models:
+                print("\t".join(["gomodel:" + name[:-len(".ttl")], reason, detail]), file=skipped_file)
+    # Not on stdout when the statistics report itself goes there.
+    filter_log = sys.stdout if report_file else sys.stderr
+
+    def n_skipped(reason, detail=None):
+        return sum(1 for _, r, d in skipped_models if r == reason and (detail is None or d == detail))
+
+    print(f"\nModel files (.ttl) found: {n_model_files}", file=filter_log)
+    for prefix in args.skip_prefixes or []:
+        print(f"Skipped, file name starts with {prefix}: {n_skipped('skip_prefix', prefix)}", file=filter_log)
+    if args.skip_file:
+        print(f"Skipped, listed in {args.skip_file}: {n_skipped('skip_list')}", file=filter_log)
+    if args.pathway_id_list:
+        print(f"Skipped, not listed in {args.pathway_id_list}: {n_skipped('not_in_model_id_list')}",
+              file=filter_log)
+    print(f'Skipped, modelstate "delete": {n_skipped("modelstate_delete")}', file=filter_log)
+    print(f"Models reported: {n_reported}", file=filter_log)
+    if args.skipped_models_report:
+        print(f"Skipped models listed in {args.skipped_models_report}", file=filter_log)
 
     # Write remainders report if requested
     if args.remainders_report:

@@ -61,6 +61,44 @@ class Run:
     def summary(self):
         return (self.reports / "SUMMARY.txt").read_text()
 
+    def filters(self):
+        return (self.reports / "FILTERS.txt").read_text()
+
+    def filter_count(self, label):
+        """The number FILTERS.txt shows at the end of the line starting with label."""
+        m = re.search(r"^\s*(?:= )?" + re.escape(label) + r".*?\s(\S+)$", self.filters(), re.M)
+        assert m, f"{label!r} not in FILTERS.txt:\n{self.filters()}"
+        return m.group(1)
+
+    def full_step1(self):
+        """A step 1 with every filter at work: 12 model files, 5 skipped by the
+        report pass, 7 in the stats report, 4 not selected, 3 selected."""
+        self.step1()
+        _tsv(self.out / f"noctua_models_graph_counts_{DATE}.tsv",
+             [["Model ID", "Title"]] + [[f"gomodel:{m}", m.upper()] for m in "abcdefg"])
+        _tsv(self.out / f"report_pass_skipped_{DATE}.tsv",
+             [["Model ID", "Reason", "Detail"],
+              ["gomodel:SYNGO_1", "skip_prefix", "SYNGO"], ["gomodel:SYNGO_2", "skip_prefix", "SYNGO"],
+              ["gomodel:R-HSA-1", "skip_prefix", "R-HSA"],
+              ["gomodel:x", "skip_list", "/data/true_gocams.txt"],
+              ["gomodel:y", "modelstate_delete", ""]])
+        _tsv(self.out / f"sae_models_{DATE}.tsv",
+             [["Model ID", "Title", "Groups", "Model State", "MF-causal->MF Edges",
+               "Standard Annotations", "Non-Standard Annotations", "Selection"],
+              ["a", "A", "MGI", "production", "0", "1", "0", "mf_causal_zero"],
+              ["b", "B", "MGI", "production", "0", "1", "0", "mf_causal_zero"],
+              ["c", "C", "ZFIN|GO Central", "production", "3", "1", "1", "mf_causal_exempt_group"]])
+        _tsv(self.out / f"sae_excluded_{DATE}.tsv",
+             [["Model ID", "Title", "Groups", "Model State", "MF-causal->MF Edges", "Reason"],
+              ["d", "D", "FlyBase|MGI", "production", "0", "group_not_allowed:FlyBase"],
+              ["e", "E", "FlyBase|UniProt", "production", "0", "group_not_allowed:FlyBase|UniProt"],
+              ["f", "F", "GO Central", "production", "0", "no_sae_group"],
+              ["g", "G", "MGI", "production", "2", "mf_causal_nonzero"]])
+        with open(self.out / "sae_gpad_export_provenance.txt", "a") as f:
+            f.write("models_ttl_count=12\nskip_prefixes=SYNGO R-HSA YeastPathways\n"
+                    "skip_list=/data/true_gocams.txt\nsae_groups=MGI,SGD,WB,Xenbase,ZFIN\n"
+                    "allowed_extra_groups=GO Central\nmf_causal_exempt_groups=ZFIN\n")
+
     def count(self, label):
         """The number SUMMARY.txt shows after a label."""
         m = re.search(re.escape(label) + r"\s+(\S+)", self.summary())
@@ -144,3 +182,104 @@ def test_fails_without_run_folder(run):
     r = run.run(DATE="20990102", SAE_TARGET_DIR=f"{run.out}/nope")
     assert r.returncode != 0
     assert "no run folder" in r.stderr
+
+
+# ---------------------------------------------------------------- FILTERS.txt
+# Every filter of the run in order, with how many models each one stopped.
+
+def test_filters_lists_the_report_pass_skips(run):
+    run.full_step1()
+    r = run.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert run.filter_count("Model files (.ttl) in noctua-models") == "12"
+    assert run.filter_count("file name starts with SYNGO") == "2"
+    assert run.filter_count("file name starts with R-HSA") == "1"
+    assert run.filter_count("file name starts with YeastPathways") == "0"    # a rule that stopped nothing
+    assert run.filter_count("in SKIP_LIST (/data/true_gocams.txt)") == "1"
+    assert run.filter_count('modelstate "delete"') == "1"
+    assert run.filter_count("models in the stats report") == "7"
+    assert f"report_pass_skipped_{DATE}.tsv" in run.filters()
+    assert "unaccounted" not in run.filters()
+    assert (run.reports / f"report_pass_skipped_{DATE}.tsv").exists()
+
+
+def test_filters_lists_the_selection_rules_with_their_settings(run):
+    run.full_step1()
+    assert run.run().returncode == 0
+    text = run.filters()
+    # Each group list is spelled out with its members and what it is for.
+    assert """    SAE_GROUPS: MGI, SGD, WB, Xenbase, ZFIN
+        the groups whose models are re-ingested; a model needs at least one of them
+    ALLOWED_EXTRA_GROUPS: GO Central
+        may be on a model next to an SAE group; a model with only these is not selected
+    MF_CAUSAL_EXEMPT_GROUPS: ZFIN
+        a model whose SAE groups are all in this list is selected whatever its MF-causal->MF count
+    Any other group on a model excludes it.
+""" in text
+    assert run.filter_count("a group outside SAE_GROUPS and ALLOWED_EXTRA_GROUPS (group_not_allowed)") == "2"
+    # ... broken down by the group that is not allowed (a model can have several)
+    assert run.filter_count("FlyBase") == "2"
+    assert run.filter_count("UniProt") == "1"
+    assert run.filter_count("no SAE group, e.g. only GO Central (no_sae_group)") == "1"
+    assert run.filter_count("MF-causal->MF links and no exemption (mf_causal_nonzero)") == "1"
+    assert run.filter_count("no group on the model (no_groups)") == "0"
+    assert run.filter_count("selected for re-ingest") == "3"
+    assert run.filter_count("0 MF-causal->MF links (mf_causal_zero)") == "2"
+    assert run.filter_count("exempt group, any MF-causal->MF count (mf_causal_exempt_group)") == "1"
+    # ... and the selected models by the groups on them
+    assert run.filter_count("ZFIN|GO Central") == "1"
+    assert f"sae_excluded_{DATE}.tsv" in text
+
+
+def test_filters_follows_the_selected_models_through_steps_2_and_3(run):
+    run.full_step1()
+    run.step2()
+    with open(run.out / "gocamgen_provenance.txt", "a") as f:
+        f.write("committed_branch=sae-reingest-20990101\ncommitted_commit=77aa88\ncommitted_files=1\n")
+    assert run.run().returncode == 0
+    assert run.filter_count("no GPAD exported by minerva") == "0"
+    assert run.filter_count("GPADs handed to step 2 (gpad_sae/)") == "3"
+    assert run.filter_count("GPAD without annotations (no_annotations)") == "1"
+    assert run.filter_count("conversion failed (failed)") == "1"
+    assert run.filter_count("translated only in part (incomplete)") == "0"
+    assert run.filter_count("regenerated models (models_sae/)") == "1"
+    assert run.filter_count("model files changed in the commit") == "1"
+    assert f"gocamgen_failures_{DATE}.tsv" in run.filters()
+
+
+def test_filters_says_which_steps_have_not_run(run):
+    run.full_step1()
+    assert run.run().returncode == 0
+    assert "GPAD -> TTL (ontobio gocamgen): not run yet" in run.filters()
+    assert "Commit to noctua-models: not run yet" in run.filters()
+
+
+def test_filters_flags_model_files_it_cannot_account_for(run):
+    run.full_step1()
+    with open(run.out / "sae_gpad_export_provenance.txt", "a") as f:
+        f.write("models_ttl_count=14\n")
+    assert run.run().returncode == 0
+    assert "2 model files unaccounted for" in run.filters()
+
+
+def test_filters_without_skipped_models_report_says_so(run):
+    """A run folder whose report pass predates report_pass_skipped_<DATE>.tsv."""
+    run.full_step1()
+    (run.out / f"report_pass_skipped_{DATE}.tsv").unlink()
+    assert run.run().returncode == 0
+    assert "5 model files are not in the stats report; this run did not record why" in run.filters()
+
+
+def test_summary_points_to_the_filters_file(run):
+    run.full_step1()
+    assert run.run().returncode == 0
+    assert "FILTERS.txt" in run.summary()
+
+
+def test_filters_shows_an_empty_group_list_as_none(run):
+    run.full_step1()
+    with open(run.out / "sae_gpad_export_provenance.txt", "a") as f:
+        f.write("allowed_extra_groups=\nmf_causal_exempt_groups=\n")
+    assert run.run().returncode == 0
+    assert "    ALLOWED_EXTRA_GROUPS: (none)\n" in run.filters()
+    assert "    MF_CAUSAL_EXEMPT_GROUPS: (none)\n" in run.filters()

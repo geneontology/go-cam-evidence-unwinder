@@ -290,6 +290,11 @@ echo "Results per model:  $RESULTS"
 echo "Not converted:      $FAILURES (these models keep their original TTL)"
 echo "Provenance:         $GPROV"
 echo "Reports folder:     $TARGET_DIR/reports/ (start with SUMMARY.txt)"
+if [ -f "$TARGET_DIR/reports/FILTERS.txt" ]; then
+  step "Every filter so far ($TARGET_DIR/reports/FILTERS.txt)"
+  cat "$TARGET_DIR/reports/FILTERS.txt"
+  echo
+fi
 if [ "$n_failed" -gt 0 ] || [ "$n_incomplete" -gt 0 ]; then
   echo "Most common reasons a model was not converted:"
   awk -F'\t' 'NR > 1 && ($2 == "failed" || $2 == "incomplete") {
