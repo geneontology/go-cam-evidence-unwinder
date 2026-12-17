@@ -1,5 +1,6 @@
 """Tests for gocamgen_sae_models.sh (issue #30, GPAD -> TTL step), with a fake python
 standing in for ontobio's `validate.py gpads2gocams` (see sae_fakes.py)."""
+import datetime
 import json
 
 import pytest
@@ -51,6 +52,69 @@ def test_passes_run_paths_to_ontobio(run):
         f"{run.out}/go_current.json", f"{run.out}/ro_current.json"]
     # The checkout's ontobio wins over an installed one.
     assert call["PYTHONPATH"].split(":")[0] == str(run.ontobio.resolve())
+
+
+DEFAULT_COMMENT = "Model derived from GPAD output as part of standard annotation/GO-CAM splitting. {}."
+
+
+def _model_comment_args(run):
+    """Values of --model_comment in the one call made to ontobio ([] if the flag is absent)."""
+    (line,) = run.args_log.read_text().splitlines()
+    argv = json.loads(line)["argv"]
+    return [argv[i + 1] for i, a in enumerate(argv) if a == "--model_comment"]
+
+
+def test_adds_a_dated_comment_to_every_model(run):
+    r = run.gocamgen(MODEL_COMMENT_DATE="2026-12-21")
+    assert r.returncode == 0, r.stdout + r.stderr
+    comment = DEFAULT_COMMENT.format("2026-12-21")
+    assert _model_comment_args(run) == [comment]
+    assert f"model_comment={comment}" in (run.out / "gocamgen_provenance.txt").read_text().splitlines()
+    assert comment in r.stdout
+
+
+def test_model_comment_date_defaults_to_today(run):
+    before = datetime.date.today()
+    assert run.gocamgen().returncode == 0
+    after = datetime.date.today()
+    assert _model_comment_args(run)[0] in {DEFAULT_COMMENT.format(d.isoformat()) for d in (before, after)}
+
+
+def test_model_comment_text_can_be_replaced(run):
+    assert run.gocamgen(MODEL_COMMENT="Re-ingested for the annotation editor").returncode == 0
+    assert _model_comment_args(run) == ["Re-ingested for the annotation editor"]
+
+
+def test_empty_model_comment_adds_none(run):
+    # ... and then an ontobio without the option is fine too
+    (run.ontobio / "bin" / "validate.py").write_text("def gpads2gocams():\n    pass\n")
+    r = run.gocamgen(MODEL_COMMENT="")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _model_comment_args(run) == []
+    assert "model_comment=" in (run.out / "gocamgen_provenance.txt").read_text().splitlines()
+
+
+@pytest.mark.parametrize("bad", ["21/12/2026", "20261221", "2026-12-21\nx"])
+def test_refuses_bad_model_comment_date(run, bad):
+    r = run.gocamgen(MODEL_COMMENT_DATE=bad)
+    assert r.returncode != 0
+    assert "MODEL_COMMENT_DATE" in r.stderr
+    assert not run.args_log.exists()
+
+
+def test_refuses_multi_line_model_comment(run):
+    r = run.gocamgen(MODEL_COMMENT="one\ntwo")
+    assert r.returncode != 0
+    assert "MODEL_COMMENT" in r.stderr
+    assert not run.args_log.exists()
+
+
+def test_refuses_ontobio_without_model_comment_option(run):
+    (run.ontobio / "bin" / "validate.py").write_text("def gpads2gocams():\n    pass\n")
+    r = run.gocamgen()
+    assert r.returncode != 0
+    assert "--model_comment" in r.stderr and "pull" in r.stderr
+    assert not run.args_log.exists()
 
 
 def test_terminal_gets_progress_not_warnings_and_log_gets_all(run):

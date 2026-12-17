@@ -4,6 +4,7 @@ run_roundtrip.sh, run_pipeline.sh) and docker/check_setup.sh.
 The wrappers look for run folders next to themselves, so each test works on a copy
 of the scripts in tmp_path. `docker` is a fake that logs its argv; no daemon is used.
 """
+import datetime
 import json
 import os
 import shutil
@@ -20,7 +21,8 @@ _SCRUBBED = ("DATE", "SAE_TARGET_DIR", "ONTOBIO_DIR", "ONTOBIO_BRANCH", "JOBS", 
              "MINERVA_CLI_MEMORY", "SAE_IMAGE", "DOCKER", "DOCKER_NETWORK", "SUDO_UID", "SUDO_GID",
              "REBUILD_MINERVA", "SKIP_LIST", "SAE_GROUPS", "ALLOWED_EXTRA_GROUPS",
              "MF_CAUSAL_EXEMPT_GROUPS", "REFERENCE_ONLY_EVIDENCE", "ALLOW_STALE_MINERVA",
-             "FAKE_IMAGE_MISSING", "FAKE_RUN_FAIL", "FAKE_DAEMON_DOWN", "FAKE_NO_DNS")
+             "FAKE_IMAGE_MISSING", "FAKE_RUN_FAIL", "FAKE_DAEMON_DOWN", "FAKE_NO_DNS",
+             "MODEL_COMMENT", "MODEL_COMMENT_DATE")
 
 # `docker run` fails when its command (argv after the image) contains $FAKE_RUN_FAIL.
 FAKE_DOCKER = """#!{exe}
@@ -60,7 +62,8 @@ class Setup:
 
         self.ontobio = self.work / "ontobio"
         (self.ontobio / "bin").mkdir(parents=True)
-        (self.ontobio / "bin" / "validate.py").write_text("def gpads2gocams():\n    pass\n")
+        (self.ontobio / "bin" / "validate.py").write_text(
+            '@click.option("--model_comment")\ndef gpads2gocams():\n    pass\n')
 
         self.noctua = self.work / "noctua-models"
         self.models = self.noctua / "models"
@@ -149,6 +152,29 @@ def test_run_gocamgen_forwards_settings_and_network(setup):
     assert flag_values(argv, "--network") == ["host"]
     assert f"{setup.real(other)}:{setup.real(other)}:ro" in flag_values(argv, "-v")
     assert argv[-2] == "my-image"
+
+
+def test_run_gocamgen_passes_the_hosts_date_for_the_model_comment(setup):
+    """The container's clock is UTC: the date in the models' comment is the host's."""
+    setup.export_done()
+    before = datetime.date.today()
+    r = setup.run("run_gocamgen.sh", DATE=DATE)
+    after = datetime.date.today()
+    assert r.returncode == 0, r.stderr
+    (argv,) = setup.runs()
+    env = flag_values(argv, "-e")
+    (comment_date,) = [e for e in env if e.startswith("MODEL_COMMENT_DATE=")]
+    assert comment_date in {f"MODEL_COMMENT_DATE={d.isoformat()}" for d in (before, after)}
+    assert not any(e.startswith("MODEL_COMMENT=") for e in env)
+
+
+def test_run_gocamgen_forwards_model_comment_settings(setup):
+    setup.export_done()
+    r = setup.run("run_gocamgen.sh", DATE=DATE, MODEL_COMMENT_DATE="2026-12-21", MODEL_COMMENT="")
+    assert r.returncode == 0, r.stderr
+    (argv,) = setup.runs()
+    env = flag_values(argv, "-e")
+    assert "MODEL_COMMENT_DATE=2026-12-21" in env and "MODEL_COMMENT=" in env
 
 
 def test_run_gocamgen_defaults_to_newest_finished_export(setup):
@@ -268,6 +294,13 @@ def test_check_setup_fails_on_wrong_ontobio_branch(setup):
     r = setup.run("check_setup.sh")
     assert r.returncode == 1
     assert "has no gpads2gocams command" in r.stdout
+
+
+def test_check_setup_fails_on_ontobio_without_model_comment_option(setup):
+    (setup.ontobio / "bin" / "validate.py").write_text("def gpads2gocams():\n    pass\n")
+    r = setup.run("check_setup.sh")
+    assert r.returncode == 1
+    assert "--model_comment" in r.stdout and "pull" in r.stdout
 
 
 def test_check_setup_fails_when_docker_daemon_down(setup):

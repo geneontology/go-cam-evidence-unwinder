@@ -4,7 +4,8 @@
 # (target_<DATE>/gpad_sae/, from export_sae_gpads.sh) back into GO-CAM TTLs with
 # ontobio's gocamgen, one TTL per model, tagged annotation-editor-sae true and keeping
 # each original model's model-level annotations (title, state, taxon, contributors,
-# dates, comments).
+# dates, comments). Each new model also gets one more model-level comment saying it
+# went through this process (see MODEL_COMMENT below).
 #
 # Usage:
 #   ./gocamgen_sae_models.sh                 (the most recent finished export)
@@ -50,6 +51,11 @@
 #   ALLOW_MODELS_MOVED=1 accept a noctua-models checkout at another commit
 #   GO_JSON, RO_JSON     ontologies (default: go_current.json and ro_current.json in
 #                        target_<DATE>/, downloaded by export_sae_gpads.sh)
+#   MODEL_COMMENT        comment (rdfs:comment on the model) added to every new model,
+#                        next to the comments it already had. Default: "Model derived
+#                        from GPAD output as part of standard annotation/GO-CAM
+#                        splitting. <MODEL_COMMENT_DATE>." Set it empty to add none.
+#   MODEL_COMMENT_DATE   the date in the default comment, YYYY-MM-DD (default: today)
 
 set -euo pipefail
 
@@ -78,6 +84,20 @@ PYTHON=${PYTHON:-python3}
 GO_JSON=${GO_JSON:-$TARGET_DIR/go_current.json}
 RO_JSON=${RO_JSON:-$TARGET_DIR/ro_current.json}
 
+if [ -z "${MODEL_COMMENT+x}" ]; then
+  MODEL_COMMENT_DATE=${MODEL_COMMENT_DATE:-$(date +%Y-%m-%d)}
+  [[ $MODEL_COMMENT_DATE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
+    || die "MODEL_COMMENT_DATE must look like 2026-12-21, got '$MODEL_COMMENT_DATE'"
+  MODEL_COMMENT="Model derived from GPAD output as part of standard annotation/GO-CAM splitting. $MODEL_COMMENT_DATE."
+fi
+case "$MODEL_COMMENT" in
+  *$'\n'* | *$'\r'* | *$'\t'*) die "MODEL_COMMENT must be one line without tabs" ;;
+esac
+comment_args=()
+if [ -n "$MODEL_COMMENT" ]; then
+  comment_args=(--model_comment "$MODEL_COMMENT")
+fi
+
 if [ -z "${JOBS:-}" ]; then
   JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
   if [ "$JOBS" -gt 8 ]; then
@@ -104,6 +124,13 @@ ONTOBIO_DIR=$(cd "$ONTOBIO_DIR" && pwd -P)
 [ -f "$ONTOBIO_DIR/bin/validate.py" ] || die "$ONTOBIO_DIR is not an ontobio checkout (no bin/validate.py)"
 grep -q 'def gpads2gocams' "$ONTOBIO_DIR/bin/validate.py" \
   || die "ontobio at $ONTOBIO_DIR has no gpads2gocams command. Is it on branch $ONTOBIO_BRANCH? (git -C $ONTOBIO_DIR checkout $ONTOBIO_BRANCH)"
+if [ -n "$MODEL_COMMENT" ]; then
+  grep -q -- '--model_comment' "$ONTOBIO_DIR/bin/validate.py" \
+    || die "ontobio at $ONTOBIO_DIR is out of date: its gpads2gocams has no --model_comment option. Update it (git -C $ONTOBIO_DIR pull), or set MODEL_COMMENT= (empty) to add no comment to the models."
+  echo "Comment added to every model: $MODEL_COMMENT"
+else
+  echo "No comment is added to the models (MODEL_COMMENT is empty)"
+fi
 ontobio_branch="not a git checkout"
 ontobio_commit="not a git checkout"
 if git -C "$ONTOBIO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
@@ -184,6 +211,7 @@ PYTHONUNBUFFERED=1 PYTHONPATH="$ONTOBIO_DIR${PYTHONPATH:+:$PYTHONPATH}" \
     --incomplete_dir "$INCOMPLETE_DIR" \
     --report "$RESULTS" \
     --jobs "$JOBS" \
+    ${comment_args[@]+"${comment_args[@]}"} \
     -o "$GO_JSON" -o "$RO_JSON" 2>&1 \
   | tee "$LOG" \
   | grep --line-buffered -E '^(Loading ontologies|Converting [0-9]+ GPAD|[0-9]+/[0-9]+ models|Done:|Error|Usage:|Traceback)'
@@ -239,6 +267,7 @@ models_commit=$models_commit
 go_json=$GO_JSON
 ro_json=$RO_JSON
 jobs=$JOBS
+model_comment=$MODEL_COMMENT
 gpads=$n_gpad
 converted=$n_converted
 incomplete=$n_incomplete

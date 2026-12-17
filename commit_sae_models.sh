@@ -126,13 +126,18 @@ n_no_annot=$(count_status "$RESULTS" no_annotations)
 n_missing=$(count_lines "$TARGET_DIR/sae_gpad_missing_$DATE.txt")
 
 TITLE="Regenerate $n_ttl standard-annotation (SAE) models from GPAD"
+model_comment=$(prov_value "$GPROV" model_comment)
+comment_note=""
+if [ -n "$model_comment" ]; then
+  comment_note=$'\n'"Each regenerated model also has this comment added:"$'\n'"\"$model_comment\""$'\n'
+fi
 describe() { # the body shared by the commit message and the PR text
   cat <<EOF
 Each model changed here was exported to GPAD 2.0 with minerva and rebuilt from that GPAD
 with ontobio's gocamgen, keeping the model ID and the model-level annotations
 (title, state, taxon, contributors, dates, comments) and adding
 annotation-editor-sae true. For geneontology/go-cam-evidence-unwinder#30.
-
+$comment_note
 Models selected for re-ingest:        $n_selected
 Regenerated (replaced here):          $n_ttl
 Left as they were:

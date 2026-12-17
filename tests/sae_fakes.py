@@ -13,7 +13,8 @@ DATE = "20990101"
 SCRUBBED = ("DATE", "SAE_TARGET_DIR", "ONTOBIO_DIR", "ONTOBIO_BRANCH", "JOBS", "PYTHON",
             "ALLOW_MODELS_MOVED", "GO_JSON", "RO_JSON", "BRANCH", "MAKEFLAGS", "MFLAGS",
             "MAKELEVEL", "MINERVA_CLI_DIR", "MINERVA_CLI_MEMORY", "FAKE_PLAN", "FAKE_EXIT",
-            "FAKE_STRAY_TTL", "FAKE_ARGS_LOG", "FAKE_DEFAULT_STATUS", "PYTHONPATH")
+            "FAKE_STRAY_TTL", "FAKE_ARGS_LOG", "FAKE_DEFAULT_STATUS", "PYTHONPATH",
+            "MODEL_COMMENT", "MODEL_COMMENT_DATE")
 
 # Stands in for `python3 <ontobio>/bin/validate.py gpads2gocams ...`. FAKE_PLAN is
 # "id=status,id=status"; models not named there are converted.
@@ -50,6 +51,9 @@ print("{{0}}/{{0}} models in 1s: fake".format(len(rows)))
 print("Done: fake")
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
+
+# What the step scripts look for in ontobio's bin/validate.py.
+FAKE_VALIDATE_PY = '@click.option("--model_comment")\ndef gpads2gocams():\n    pass\n'
 
 GIT_ENV = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org",
@@ -110,7 +114,7 @@ class Run:
 
         self.ontobio = tmp / "ontobio"
         (self.ontobio / "bin").mkdir(parents=True)
-        (self.ontobio / "bin" / "validate.py").write_text("def gpads2gocams():\n    pass\n")
+        (self.ontobio / "bin" / "validate.py").write_text(FAKE_VALIDATE_PY)
         self.fakepy = tmp / "fakepy"
         exe(self.fakepy, FAKE_PYTHON.format(exe=sys.executable))
         self.args_log = tmp / "python_args.jsonl"

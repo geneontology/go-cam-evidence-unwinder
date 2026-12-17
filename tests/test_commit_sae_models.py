@@ -10,9 +10,9 @@ BRANCH = f"sae-reingest-{DATE}"
 class Committed(Run):
     """A run whose GPAD -> TTL step finished: m_a and m_b converted, m_c failed."""
 
-    def __init__(self, tmp):
+    def __init__(self, tmp, **gocamgen_env):
         super().__init__(tmp)
-        r = self.gocamgen(FAKE_PLAN="m_c=failed")
+        r = self.gocamgen(FAKE_PLAN="m_c=failed", **gocamgen_env)
         assert r.returncode == 0, r.stdout + r.stderr
 
     def commit_step(self, *args, **env):
@@ -60,6 +60,23 @@ def test_commits_converted_models_on_new_branch(run):
     # Tells the operator how to publish; does not do it.
     assert f"push -u origin {BRANCH}" in r.stdout and "gh pr create --base master" in r.stdout
     assert "Nothing was pushed" in r.stdout
+
+
+def test_commit_message_and_pr_body_quote_the_model_comment(tmp_path):
+    comment = "Model derived from GPAD output as part of standard annotation/GO-CAM splitting. 2026-12-21."
+    run = Committed(tmp_path, MODEL_COMMENT_DATE="2026-12-21")
+    r = run.commit_step()
+    assert r.returncode == 0, r.stdout + r.stderr
+    quoted = f'Each regenerated model also has this comment added:\n"{comment}"'
+    assert quoted in git(run.noctua, "log", "-1", "--format=%B")
+    assert quoted in (run.out / "reports" / "pr_body.md").read_text()
+
+
+def test_commit_message_without_model_comment_does_not_mention_one(tmp_path):
+    run = Committed(tmp_path, MODEL_COMMENT="")
+    r = run.commit_step()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "comment added" not in git(run.noctua, "log", "-1", "--format=%B")
 
 
 def test_dry_run_changes_nothing(run):

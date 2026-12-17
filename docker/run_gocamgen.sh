@@ -16,7 +16,9 @@
 #     is used, not the installed ontobio.
 # Outputs: target_<DATE>/models_sae/ and the reports; see gocamgen_sae_models.sh.
 #
-# Settings forwarded when set: JOBS, ALLOW_MODELS_MOVED, ONTOBIO_BRANCH.
+# Settings forwarded when set: JOBS, ALLOW_MODELS_MOVED, ONTOBIO_BRANCH, MODEL_COMMENT.
+# MODEL_COMMENT_DATE (the date in the comment added to every model) is always passed:
+# it defaults to this host's date, because the container's clock is UTC.
 # Also read: ONTOBIO_DIR, DATE, DOCKER_NETWORK, SAE_IMAGE, DOCKER (see run_sae.sh).
 # The container needs the network once, for the GO-CAM ShEx shapes and groups.yaml
 # (raw.githubusercontent.com); use DOCKER_NETWORK=host where run_sae.sh needs it.
@@ -43,7 +45,8 @@ ONTOBIO_DIR=$(cd "$ONTOBIO_DIR" && pwd -P)
 
 sae_docker_base_args
 args+=(-e "DATE=$DATE" -e "ONTOBIO_DIR=$ONTOBIO_DIR")
-sae_forward JOBS ALLOW_MODELS_MOVED ONTOBIO_BRANCH
+args+=(-e "MODEL_COMMENT_DATE=${MODEL_COMMENT_DATE:-$(date +%Y-%m-%d)}")
+sae_forward JOBS ALLOW_MODELS_MOVED ONTOBIO_BRANCH MODEL_COMMENT
 sae_mount_ro "$(sae_git_toplevel "$MODELS")"
 sae_mount_ro "$ONTOBIO_DIR"
 sae_ensure_image

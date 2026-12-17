@@ -50,6 +50,8 @@ if [ ! -f "$ONTOBIO_DIR/bin/validate.py" ]; then
   fail "no ontobio checkout at $ONTOBIO_DIR. From $(dirname "$REPO_DIR"): git clone -b $ONTOBIO_BRANCH https://github.com/biolink/ontobio.git"
 elif ! grep -q 'def gpads2gocams' "$ONTOBIO_DIR/bin/validate.py"; then
   fail "ontobio at $ONTOBIO_DIR has no gpads2gocams command: it must be on branch $ONTOBIO_BRANCH (now on '$(branch_of "$ONTOBIO_DIR")')"
+elif ! grep -q -- '--model_comment' "$ONTOBIO_DIR/bin/validate.py"; then
+  fail "ontobio at $ONTOBIO_DIR is out of date: its gpads2gocams has no --model_comment option (git -C $ONTOBIO_DIR pull)"
 else
   b=$(branch_of "$ONTOBIO_DIR")
   if [ "$b" = "$ONTOBIO_BRANCH" ]; then

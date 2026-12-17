@@ -8,7 +8,8 @@ GPAD, so they can be opened in the annotation editor (SAE):
    GPAD 2.0 file per model with minerva, and select the models to re-ingest.
 2. **GPAD → TTL** (ontobio's gocamgen, in the same Docker image): rebuild each selected
    model from its GPAD, keeping its ID, title, state and other model-level annotations,
-   and tagging it `annotation-editor-sae true`.
+   tagging it `annotation-editor-sae true`, and adding a dated model comment that says
+   it went through this process.
 3. **Branch + commit** (on the host, with your git identity): put the rebuilt models on
    a new branch of noctua-models. You then push it and open the pull request.
 
@@ -169,6 +170,8 @@ Set them in front of the command, e.g. `DATE=20261216 JOBS=12 docker/run_pipelin
 | `MINERVA_CLI_MEMORY` | `12G` | Java heap for minerva. Must fit in RAM next to the report pass |
 | `SAE_PARALLEL` | `1` | `0` runs the report pass before, not during, the journal load (for machines short on RAM) |
 | `JOBS` | CPUs, max 8 | GPAD → TTL worker processes |
+| `MODEL_COMMENT_DATE` | today | Date in the comment step 2 adds to every regenerated model: `Model derived from GPAD output as part of standard annotation/GO-CAM splitting. <date>.` Format `2026-12-21` |
+| `MODEL_COMMENT` | the text above | Replaces the whole comment. Set it empty (`MODEL_COMMENT=`) to add none |
 | `DOCKER_NETWORK` | Docker's default | `host` if containers cannot reach the internet |
 | `ONTOBIO_DIR` | `../ontobio` | The ontobio checkout |
 | `ALLOW_MODELS_MOVED` | unset | `1` lets steps 2 and 3 go on although noctua-models is no longer at the exported commit |
