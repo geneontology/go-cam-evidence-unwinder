@@ -208,6 +208,7 @@ Set them in front of the command, e.g. `DATE=20261216 JOBS=12 docker/run_pipelin
 | `ALLOW_MODELS_MOVED` | unset | `1` lets steps 2 and 3 go on although noctua-models is no longer at the exported commit |
 | `BRANCH` | `sae-reingest-<DATE>` | Branch the commit step creates |
 
+| `REFERENCE_ONLY_EVIDENCE` | `1` | The reports of step 1 call an annotation's evidence consistent when its edges share the reference (e.g. the PMID). `0` also compares the evidence code, contributor and other metadata, so more annotations count as non-standard. Does not change which models are selected |
 | `SAE_GROUPS` | `MGI,SGD,WB,Xenbase,ZFIN` | Groups whose models are re-ingested (comma-separated labels from `groups.yaml`) |
 | `ALLOWED_EXTRA_GROUPS` | `GO Central` | Groups allowed on a model next to an SAE group |
 | `MF_CAUSAL_EXEMPT_GROUPS` | `ZFIN` | SAE groups whose models are selected whatever their `MF-causal->MF Edges` count |

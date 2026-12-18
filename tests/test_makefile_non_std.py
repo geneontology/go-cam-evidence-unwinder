@@ -135,8 +135,8 @@ def test_non_std_runs_report_only_pass(mk, tmp_path):
     [argv] = mk.calls()
     assert argv[1].endswith("src/gocam_unwinder/gocam_ttl.py")
     assert {"--report-file", "--criteria-fail-report", "--remainders-report"} <= set(argv)
-    assert not {"--split-evidence", "--output-dir", "--date-change-report",
-                "--reference-only-evidence"} & set(argv)
+    assert not {"--split-evidence", "--output-dir", "--date-change-report"} & set(argv)
+    assert "--reference-only-evidence" in argv       # on unless switched off
     assert not (tmp_path / "out" / "models_split").exists()
     assert (tmp_path / "out" / f"remainders_report_{DATE}.log").exists()
     assert argv[argv.index("--title-changes-report") + 1] == str(tmp_path / "out" / "title_changes.tsv")
@@ -197,12 +197,40 @@ def test_non_std_skips_when_up_to_date(mk):
 
 
 def test_non_std_reruns_when_reference_only_toggled(mk):
-    for make_vars in ({}, {"REFERENCE_ONLY_EVIDENCE": "1"},
-                      {"REFERENCE_ONLY_EVIDENCE": "1"}, {}):
+    # On is the default, so an explicit 1 after a default run changes nothing.
+    for make_vars in ({}, {"REFERENCE_ONLY_EVIDENCE": "1"}, {"REFERENCE_ONLY_EVIDENCE": "0"},
+                      {"REFERENCE_ONLY_EVIDENCE": "0"}, {}):
         r = mk.make(**make_vars)
         assert r.returncode == 0, r.stderr
     flags = ["--reference-only-evidence" in c for c in mk.calls()]
-    assert flags == [False, True, False]
+    assert flags == [True, False, True]
+
+
+@pytest.mark.parametrize("how", ["make_var", "env"])
+@pytest.mark.parametrize("value", ["0", ""])
+def test_reference_only_is_switched_off_with_0_or_empty(mk, tmp_path, how, value):
+    r = (mk.make(REFERENCE_ONLY_EVIDENCE=value) if how == "make_var"
+         else mk.make(env={"REFERENCE_ONLY_EVIDENCE": value}))
+    assert r.returncode == 0, r.stderr
+    [argv] = mk.calls()
+    assert "--reference-only-evidence" not in argv
+    marker = (tmp_path / "out" / ".non_std_mode").read_text().splitlines()
+    assert "reference_only_evidence=0" in marker
+
+
+def test_reference_only_mode_is_printable(mk):
+    # 1 or 0, whatever spelling switched it; export_sae_gpads.sh records this value.
+    def printed(*args, **env):
+        run_env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED}
+        run_env.update(env)
+        return subprocess.run(["make", "-C", str(REPO), "-s", "--no-print-directory",
+                               "print-REFERENCE_ONLY", *args], env=run_env,
+                              capture_output=True, text=True, check=True).stdout.strip()
+    assert printed() == "1"
+    assert printed("REFERENCE_ONLY_EVIDENCE=1") == "1"
+    assert printed("REFERENCE_ONLY_EVIDENCE=0") == "0"
+    assert printed("REFERENCE_ONLY_EVIDENCE=") == "0"
+    assert printed(REFERENCE_ONLY_EVIDENCE="0") == "0"
 
 
 def test_non_std_reruns_when_skip_list_changes(mk, tmp_path):

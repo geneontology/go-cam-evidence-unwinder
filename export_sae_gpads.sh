@@ -92,7 +92,12 @@
 #                            output goes to non_std_pass.log). 0 = one after the other,
 #                            e.g. on a machine without RAM for both (step 2 takes
 #                            MINERVA_CLI_MEMORY, step 1 a few GB).
-#   Also read by make: REFERENCE_ONLY_EVIDENCE, SKIP_LIST, LEGO_JOURNAL (see Makefile).
+#   REFERENCE_ONLY_EVIDENCE  default: 1. The report pass compares the evidence of an
+#                            annotation's edges by reference (e.g. PMID) only. 0 or
+#                            empty: by all evidence metadata (ECO, contributor, ...).
+#                            Changes the standard / non-standard counts in the reports,
+#                            not which models are selected.
+#   Also read by make: SKIP_LIST, LEGO_JOURNAL (see Makefile).
 
 set -euo pipefail
 
@@ -133,6 +138,7 @@ RO_ONTOLOGY=$(mkvar RO_ONTOLOGY)
 GROUPS_YAML=$(mkvar GROUPS_YAML)
 RO_JSON=$(mkvar RO_JSON)
 SKIP_PREFIXES=$(mkvar SKIP_PREFIXES)
+REFERENCE_ONLY=$(mkvar REFERENCE_ONLY)    # 1 or 0, as the Makefile reads REFERENCE_ONLY_EVIDENCE
 [ -n "$TARGET_DIR" ] && [ -n "$REPORT_FILE" ] && [ -n "$GPAD_EXPORT_FULL" ] && [ -n "$TITLE_CHANGES" ] \
   || die "could not read TARGET_DIR / REPORT_FILE / GPAD_EXPORT_FULL / TITLE_CHANGES from the Makefile"
 
@@ -226,7 +232,7 @@ minerva_branch=$minerva_branch
 minerva_commit=$minerva_commit
 minerva_jar_mtime_epoch=$(mtime "$MINERVA_JAR")
 unwinder_commit=$(git -C "$REPO_DIR" rev-parse HEAD)
-reference_only_evidence=${REFERENCE_ONLY_EVIDENCE:-}
+reference_only_evidence=$REFERENCE_ONLY
 skip_list=${SKIP_LIST:-}
 skip_prefixes=$SKIP_PREFIXES
 sae_groups=$SAE_GROUPS
@@ -249,6 +255,11 @@ kill_tree() { # kill_tree <pid>: the process and everything it started
   done
   kill "$1" 2>/dev/null || true
 }
+if [ "$REFERENCE_ONLY" = 1 ]; then
+  reference_only_note="Evidence compared by reference only: yes (REFERENCE_ONLY_EVIDENCE=0 compares all evidence metadata)"
+else
+  reference_only_note="Evidence compared by reference only: no (REFERENCE_ONLY_EVIDENCE is 0 or empty)"
+fi
 stop_report_pass() { # on exit: do not leave make and its Python running (about an hour)
   if [ -n "$report_pid" ]; then
     kill_tree "$report_pid"
@@ -256,6 +267,7 @@ stop_report_pass() { # on exit: do not leave make and its Python running (about 
 }
 if [ "$SAE_PARALLEL" != 0 ]; then
   step "Step 1/3: non-standard annotation reports (make non_std), in the background"
+  echo "$reference_only_note"
   echo "Its output goes to $NON_STD_PASS_LOG; step 2 runs meanwhile (SAE_PARALLEL=0 to run them in turn)"
   # The subshell says so at once if the pass fails; the exit status is checked after step 2.
   (
@@ -268,6 +280,7 @@ if [ "$SAE_PARALLEL" != 0 ]; then
   trap stop_report_pass EXIT
 else
   step "Step 1/3: non-standard annotation reports (make non_std)"
+  echo "$reference_only_note"
   make "${MAKE_VARS[@]}" non_std
 fi
 

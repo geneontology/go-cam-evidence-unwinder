@@ -40,9 +40,13 @@ SPLIT_EVIDENCE ?= 1
 # Reporting only: pass --reference-only-evidence so inconsistent_evidence fires only
 # when the evidence reference (dc:source, e.g. PMID) differs across edges. Affects
 # only the `non_std` report pass (the CLI forbids combining it with --split-evidence);
-# switching it reruns that pass (see $(NON_STD_MODE)).
-# Usage: make non_std REFERENCE_ONLY_EVIDENCE=1
-REFERENCE_ONLY_EVIDENCE ?=
+# switching it reruns that pass (see $(NON_STD_MODE)). On by default; 0 or empty
+# switches it off, on the command line or in the environment.
+# Usage: make non_std                             (on, default)
+#        make non_std REFERENCE_ONLY_EVIDENCE=0   (off: compare all evidence metadata)
+REFERENCE_ONLY_EVIDENCE ?= 1
+# The setting as 1 or 0 (`make -s print-REFERENCE_ONLY`).
+REFERENCE_ONLY := $(if $(filter-out 0,$(strip $(REFERENCE_ONLY_EVIDENCE))),1,0)
 
 # Output directories and files
 MODELS_SPLIT := $(TARGET_DIR)/models_split
@@ -225,8 +229,8 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 # gocam_ttl.py run over $(MODELS_DIR), plus $(TITLE_CHANGES), the models whose
 # reported title differs from their dc:title (tabs and line breaks replaced with
 # spaces, or other titles dropped). No evidence splitting (no models_split,
-# no blazegraph, no GPAD export). REFERENCE_ONLY_EVIDENCE=1 only adds
-# --reference-only-evidence, i.e. it changes how evidence is compared.
+# no blazegraph, no GPAD export). It passes --reference-only-evidence (evidence
+# compared by its reference only) unless REFERENCE_ONLY_EVIDENCE is 0 or empty.
 #
 # It is a file target on $(NON_STD_REPORT), so a same-day re-run (e.g. of
 # export_sae_gpads.sh) skips it when the reports are up to date. gocam_ttl.py
@@ -238,11 +242,11 @@ $(GPAD_DIFF): $(GPAD_PROD) $(GPAD_DEV)
 # re-run. (So a folder written before the title-changes or skipped-models report
 # existed gets one on its next run.)
 # Known limit: models_split and fix_nested_anatomy write the same report names.
-# If one of them runs after `non_std REFERENCE_ONLY_EVIDENCE=1` on the same day,
-# a later `non_std REFERENCE_ONLY_EVIDENCE=1` sees the reports as up to date.
+# If one of them runs after `non_std` on the same day, a later `non_std` in the
+# same reference-only mode sees the reports as up to date.
 $(NON_STD_MODE): FORCE
 	@mkdir -p $(TARGET_DIR)
-	@printf '%s\n' 'reference_only_evidence=$(if $(REFERENCE_ONLY_EVIDENCE),1,0)' \
+	@printf '%s\n' 'reference_only_evidence=$(REFERENCE_ONLY)' \
 		'models_dir=$(MODELS_DIR)' 'skip_list=$(SKIP_LIST)' \
 		'title_changes=$(TITLE_CHANGES)' 'skip_prefixes=$(SKIP_PREFIXES)' \
 		'skipped_models=$(SKIPPED_MODELS_REPORT)' > $@.tmp
@@ -256,7 +260,7 @@ $(NON_STD_REPORT): $(GO_ONTOLOGY) $(RO_ONTOLOGY) $(GROUPS_YAML) $(NON_STD_MODE)
 		--groups-yaml $(GROUPS_YAML) \
 		$(SKIP_PREFIX_ARGS) \
 		$(if $(SKIP_LIST),--skip-file $(SKIP_LIST),) \
-		$(if $(REFERENCE_ONLY_EVIDENCE),--reference-only-evidence,) \
+		$(if $(filter 1,$(REFERENCE_ONLY)),--reference-only-evidence,) \
 		--report-file $(REPORT_FILE) \
 		--criteria-fail-report $(CRITERIA_FAIL_REPORT) \
 		--title-changes-report $(TITLE_CHANGES) \

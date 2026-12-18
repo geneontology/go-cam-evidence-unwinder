@@ -278,3 +278,26 @@ def test_run_logs_every_filter(sae):
     prov = (sae.out / "sae_gpad_export_provenance.txt").read_text().splitlines()
     assert "skip_prefixes=SYNGO R-HSA YeastPathways" in prov
     assert (sae.out / "reports" / f"report_pass_skipped_{DATE}.tsv").exists()
+
+
+def _reference_only(sae):
+    prov = (sae.out / "sae_gpad_export_provenance.txt").read_text().splitlines()
+    marker = (sae.out / ".non_std_mode").read_text().splitlines()
+    [in_prov] = [l for l in prov if l.startswith("reference_only_evidence=")]
+    [in_marker] = [l for l in marker if l.startswith("reference_only_evidence=")]
+    return in_prov, in_marker
+
+
+def test_reference_only_evidence_is_on_by_default(sae):
+    r = sae.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _reference_only(sae) == ("reference_only_evidence=1", "reference_only_evidence=1")
+    assert "Evidence compared by reference only: yes" in r.stdout
+
+
+@pytest.mark.parametrize("value", ["0", ""])
+def test_reference_only_evidence_can_be_switched_off(sae, value):
+    r = sae.run(REFERENCE_ONLY_EVIDENCE=value)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _reference_only(sae) == ("reference_only_evidence=0", "reference_only_evidence=0")
+    assert "Evidence compared by reference only: no" in r.stdout
