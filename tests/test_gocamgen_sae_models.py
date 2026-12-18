@@ -187,6 +187,17 @@ def test_rerun_replaces_models_sae(run):
     assert run.names("models_sae") == ["m_b.ttl", "m_c.ttl"]
 
 
+def test_rerun_removes_the_qc_reports_of_the_models_it_replaces(run):
+    assert run.gocamgen().returncode == 0
+    stale = [run.out / f"models_sae_qc_{DATE}.tsv", run.out / f"models_sae_qc_rows_{DATE}.tsv"]
+    for path in stale:
+        path.write_text("about the previous models_sae\n")
+        (run.out / "reports" / path.name).write_text("copy\n")
+    assert run.gocamgen().returncode == 0
+    assert not any(path.exists() for path in stale)
+    assert not any((run.out / "reports" / path.name).exists() for path in stale)
+
+
 def test_default_date_is_newest_finished_run(tmp_path):
     """Without DATE, the newest target_*/ whose export finished is used."""
     import os

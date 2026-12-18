@@ -22,7 +22,7 @@ _SCRUBBED = ("DATE", "SAE_TARGET_DIR", "ONTOBIO_DIR", "ONTOBIO_BRANCH", "JOBS", 
              "REBUILD_MINERVA", "SKIP_LIST", "SAE_GROUPS", "ALLOWED_EXTRA_GROUPS",
              "MF_CAUSAL_EXEMPT_GROUPS", "REFERENCE_ONLY_EVIDENCE", "ALLOW_STALE_MINERVA",
              "FAKE_IMAGE_MISSING", "FAKE_RUN_FAIL", "FAKE_DAEMON_DOWN", "FAKE_NO_DNS",
-             "MODEL_COMMENT", "MODEL_COMMENT_DATE")
+             "MODEL_COMMENT", "MODEL_COMMENT_DATE", "QC_QUERIES_DIR")
 
 # `docker run` fails when its command (argv after the image) contains $FAKE_RUN_FAIL.
 FAKE_DOCKER = """#!{exe}
@@ -55,7 +55,7 @@ class Setup:
         self.work = tmp / "work"
         self.repo = self.work / "go-cam-evidence-unwinder"
         (self.repo / "docker").mkdir(parents=True)
-        for name in ("run_sae.sh", "run_gocamgen.sh", "run_roundtrip.sh", "run_pipeline.sh",
+        for name in ("run_sae.sh", "run_gocamgen.sh", "run_roundtrip.sh", "run_qc.sh", "run_pipeline.sh",
                      "check_setup.sh", "common.sh", "build_image.sh"):
             shutil.copy(REPO / "docker" / name, self.repo / "docker" / name)
         shutil.copy(REPO / "sae_common.sh", self.repo / "sae_common.sh")
@@ -219,7 +219,8 @@ def test_run_gocamgen_rejects_arguments(setup):
 
 
 @pytest.mark.parametrize("script,ready", [("run_gocamgen.sh", "export_done"),
-                                          ("run_roundtrip.sh", "gocamgen_done")])
+                                          ("run_roundtrip.sh", "gocamgen_done"),
+                                          ("run_qc.sh", "gocamgen_done")])
 def test_step_containers_are_found_by_label(setup, script, ready):
     # Same label as run_sae.sh, so one documented command stops whichever step is running.
     getattr(setup, ready)()
@@ -227,6 +228,11 @@ def test_step_containers_are_found_by_label(setup, script, ready):
     assert r.returncode == 0, r.stderr
     (argv,) = setup.runs()
     assert flag_values(argv, "--label") == ["gocam-unwinder-sae"]
+
+
+@pytest.mark.parametrize("doc", ["docs/sae-pipeline.md", "README.md", "CLAUDE.md"])
+def test_docs_name_the_qc_step(doc):
+    assert "docker/run_qc.sh" in (REPO / doc).read_text()
 
 
 @pytest.mark.parametrize("doc", ["docs/sae-pipeline.md", "README.md", "docker/run_sae.sh"])
@@ -257,16 +263,68 @@ def test_run_roundtrip_needs_gocamgen_step(setup):
     assert setup.calls() == []
 
 
+# ------------------------------------------------------------ run_qc.sh
+
+def test_run_qc_docker_run_args(setup):
+    setup.gocamgen_done()
+    r = setup.run("run_qc.sh", DATE=DATE, JOBS="6")
+    assert r.returncode == 0, r.stderr
+    (argv,) = setup.runs()
+    repo, noctua = setup.real(setup.repo), setup.real(setup.noctua)
+    # The queries are in the models' checkout (sparql/), mounted read-only.
+    assert sorted(flag_values(argv, "-v")) == sorted([f"{repo}:{repo}", f"{noctua}:{noctua}:ro"])
+    assert {f"DATE={DATE}", "JOBS=6"} <= set(flag_values(argv, "-e"))
+    assert not any(e.startswith("QC_QUERIES_DIR=") for e in flag_values(argv, "-e"))
+    assert argv[-2:] == ["gocam-unwinder-sae", "./qc_sae_models.sh"]
+
+
+def test_run_qc_mounts_a_queries_folder_given_by_setting(setup, tmp_path):
+    setup.gocamgen_done()
+    queries = tmp_path / "my-queries"
+    queries.mkdir()
+    r = setup.run("run_qc.sh", DATE=DATE, QC_QUERIES_DIR=str(queries))
+    assert r.returncode == 0, r.stderr
+    (argv,) = setup.runs()
+    real = setup.real(queries)
+    assert f"{real}:{real}:ro" in flag_values(argv, "-v")
+    assert f"QC_QUERIES_DIR={real}" in flag_values(argv, "-e")
+
+
+def test_run_qc_rejects_a_missing_queries_folder(setup, tmp_path):
+    setup.gocamgen_done()
+    r = setup.run("run_qc.sh", DATE=DATE, QC_QUERIES_DIR=str(tmp_path / "nope"))
+    assert r.returncode != 0
+    assert "QC_QUERIES_DIR" in r.stderr
+    assert setup.runs() == []
+
+
+def test_run_qc_needs_gocamgen_step(setup):
+    setup.export_done()
+    r = setup.run("run_qc.sh", DATE=DATE)
+    assert r.returncode != 0
+    assert "run_gocamgen.sh" in r.stderr
+    assert setup.calls() == []
+
+
 # ------------------------------------------------------------ run_pipeline.sh
 
-def test_run_pipeline_runs_both_steps_with_one_date(setup):
-    setup.export_done()                  # what the (fake) first step would have written
+def test_run_pipeline_runs_the_steps_and_the_qc_queries_with_one_date(setup):
+    setup.gocamgen_done()                # what the (fake) first two steps would have written
     r = setup.run("run_pipeline.sh", str(setup.models), DATE=DATE)
     assert r.returncode == 0, r.stdout + r.stderr
-    first, second = setup.runs()
+    first, second, third = setup.runs()
     assert first[-2] == "./export_sae_gpads.sh" and second[-1] == "./gocamgen_sae_models.sh"
-    assert f"DATE={DATE}" in flag_values(first, "-e") and f"DATE={DATE}" in flag_values(second, "-e")
+    assert third[-1] == "./qc_sae_models.sh"
+    assert all(f"DATE={DATE}" in flag_values(argv, "-e") for argv in (first, second, third))
     assert "finished in" in r.stdout
+
+
+def test_run_pipeline_stops_when_the_conversion_fails(setup):
+    setup.gocamgen_done()
+    r = setup.run("run_pipeline.sh", str(setup.models), DATE=DATE, FAKE_RUN_FAIL="gocamgen_sae_models")
+    assert r.returncode != 0
+    assert [c[-1] for c in setup.runs()][1:] == ["./gocamgen_sae_models.sh"]
+    assert "finished in" not in r.stdout
 
 
 def test_run_pipeline_stops_when_first_step_fails(setup):

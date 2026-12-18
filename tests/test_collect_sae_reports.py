@@ -140,6 +140,8 @@ def test_after_step_2(run):
     assert run.count("incomplete (models_sae_incomplete/, not used):") == "0"
     assert "gocamgen-annotation-editor-sae @ fedcba" in run.summary()
     assert "Step 3, branch + commit in noctua-models: not run: ./commit_sae_models.sh" in run.summary()
+    assert ("QC queries of noctua-models (sparql/*.rq) on the regenerated models: "
+            "not run (./qc_sae_models.sh, or docker/run_qc.sh)") in run.summary()
     assert (run.reports / f"gocamgen_results_{DATE}.tsv").exists()
     # Every copied file is described.
     assert f"gocamgen_results_{DATE}.tsv\n      Step 2." in run.summary()
@@ -176,6 +178,23 @@ def test_shows_round_trip_counts_and_commit(run):
     assert run.count("identical:") == "1"
     assert run.count("different:") == "2"
     assert "branch sae-reingest-20990101 @ 77aa88" in run.summary()
+
+
+def test_shows_qc_query_counts(run):
+    run.step1()
+    run.step2()
+    _tsv(run.out / f"models_sae_qc_{DATE}.tsv",
+         [["Model ID", "Status", "check-a.rq", "check-b.rq"], ["a", "clean", "0", "0"],
+          ["b", "rows", "2", "0"], ["c", "rows", "1", "3"], ["d", "error", "", ""], ["e", "clean", "0", "0"]])
+    _tsv(run.out / f"models_sae_qc_rows_{DATE}.tsv", [["Model ID", "Query", "Result"]])
+    assert run.run().returncode == 0
+    assert "QC queries of noctua-models (sparql/*.rq) on the regenerated models: done" in run.summary()
+    assert run.count("clean (no result rows):") == "2"
+    assert run.count("rows (noctua-models would open an issue):") == "2"
+    assert run.count("error (could not be checked):") == "1"
+    assert run.count("check-a.rq") == "2"                  # models with rows, per query
+    assert run.count("check-b.rq") == "1"
+    assert f"models_sae_qc_rows_{DATE}.tsv\n      QC check." in run.summary()
 
 
 def test_fails_without_run_folder(run):

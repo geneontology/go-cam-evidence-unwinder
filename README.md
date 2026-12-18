@@ -84,7 +84,8 @@ ontobio (`gocamgen-annotation-editor-sae`) and noctua-models (`master`) cloned s
 
 ```bash
 docker/check_setup.sh                                  # is this machine ready?
-docker/run_pipeline.sh ../noctua-models/models         # reports + GPAD export, then GPAD -> TTL
+docker/run_pipeline.sh ../noctua-models/models         # reports + GPAD export, GPAD -> TTL, then noctua-models' QC queries
+docker/run_qc.sh                                       # the QC queries alone (noctua-models sparql/*.rq over the new models)
 less target_YYYYMMDD/reports/SUMMARY.txt               # all reports are in reports/
 ./commit_sae_models.sh --dry-run && ./commit_sae_models.sh   # new branch + commit; prints the push / PR commands
 docker/run_roundtrip.sh                                # optional check: new TTL -> GPAD vs original GPAD

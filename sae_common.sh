@@ -1,5 +1,5 @@
 # sae_common.sh -- shared by the issue #30 step scripts (gocamgen_sae_models.sh,
-# commit_sae_models.sh, roundtrip_sae_models.sh, collect_sae_reports.sh) and the Docker
+# commit_sae_models.sh, roundtrip_sae_models.sh, qc_sae_models.sh, collect_sae_reports.sh) and the Docker
 # wrappers. Source it after setting REPO_DIR to this repo's absolute path.
 # Needs only bash: no make, so it also works on a host that has just git and Docker.
 #
@@ -58,6 +58,19 @@ sae_require_current_gocamgen() {
   converted_from=$(prov_value "$gocamgen_prov" export_finished)
   [ -n "$exported" ] && [ "$exported" = "$converted_from" ] \
     || die "the GPAD export for DATE=$DATE was run again (finished ${exported:-never}) after the GPAD -> TTL step, which converted the export that finished ${converted_from:-at an unrecorded time}. Run gocamgen_sae_models.sh (docker/run_gocamgen.sh) again first."
+}
+
+# sae_default_jobs: sets JOBS when unset (the CPU count, at most 8) and checks it.
+sae_default_jobs() {
+  if [ -z "${JOBS:-}" ]; then
+    JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+    if [ "$JOBS" -gt 8 ]; then
+      JOBS=8
+    fi
+  fi
+  case "$JOBS" in
+    '' | *[!0-9]* | 0) die "JOBS must be a positive number, got '$JOBS'" ;;
+  esac
 }
 
 # count_lines <file> [lines to skip]: 0 for a missing file.

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # run_pipeline.sh -- issue #30, the main run in one command: docker/run_sae.sh
-# (reports, GPAD export, selection of the SAE models) and then docker/run_gocamgen.sh
-# (GPAD -> TTL), both for the same DATE.
+# (reports, GPAD export, selection of the SAE models), then docker/run_gocamgen.sh
+# (GPAD -> TTL), then docker/run_qc.sh (noctua-models' QC queries over the new models,
+# a few minutes), all for the same DATE.
 #
 # Usage:
 #   docker/run_pipeline.sh /path/to/noctua-models/models
@@ -34,6 +35,10 @@ echo "### SAE pipeline, DATE=$DATE: step 1 of 2, reports and GPAD export (docker
 echo
 echo "### SAE pipeline, DATE=$DATE: step 2 of 2, GPAD -> TTL (docker/run_gocamgen.sh)"
 "$DOCKER_DIR/run_gocamgen.sh"
+
+echo
+echo "### SAE pipeline, DATE=$DATE: noctua-models QC queries on the new models (docker/run_qc.sh)"
+"$DOCKER_DIR/run_qc.sh"
 
 elapsed=$(( $(date +%s) - start ))
 echo

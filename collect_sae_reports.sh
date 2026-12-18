@@ -9,7 +9,7 @@
 #   ./collect_sae_reports.sh              (the most recent finished export)
 #   DATE=20261216 ./collect_sae_reports.sh
 #
-# Called at the end of export_sae_gpads.sh, gocamgen_sae_models.sh,
+# Called at the end of export_sae_gpads.sh, gocamgen_sae_models.sh, qc_sae_models.sh,
 # roundtrip_sae_models.sh and commit_sae_models.sh, so the folder is right after any
 # of them. Safe to run by hand at any time: it copies the reports that exist, removes
 # its copy of one that no longer does, and never touches the originals. A step that
@@ -49,6 +49,8 @@ gocamgen_results_$DATE.tsv	Step 2. GPAD -> TTL result per selected model: conver
 gocamgen_failures_$DATE.tsv	Step 2. The rows of the results that are not "converted" (these models are left as they are)
 gocamgen_provenance.txt	Step 2. Inputs and settings: ontobio commit, ontologies, jobs
 gocamgen.log	Step 2. Output of the conversion
+models_sae_qc_$DATE.tsv	QC check. Per regenerated model: clean, rows or error, and the number of result rows of each noctua-models QC query (sparql/*.rq)
+models_sae_qc_rows_$DATE.tsv	QC check. The result rows, per model and query; and why a model could not be checked
 gpad_roundtrip_diff_$DATE.tsv	Optional check. Per converted model: is the GPAD exported from the new TTL the same as the original GPAD
 gpad_roundtrip_diff_details_$DATE.txt	Optional check. The differing GPAD lines (< original, > new)
 EOF
@@ -92,7 +94,13 @@ PROV="$TARGET_DIR/sae_gpad_export_provenance.txt"
 GPROV="$TARGET_DIR/gocamgen_provenance.txt"
 RESULTS="$TARGET_DIR/gocamgen_results_$DATE.tsv"
 ROUNDTRIP="$TARGET_DIR/gpad_roundtrip_diff_$DATE.tsv"
+QC="$TARGET_DIR/models_sae_qc_$DATE.tsv"
 
+if [ -f "$QC" ]; then
+  qc="done"
+else
+  qc="not run (./qc_sae_models.sh, or docker/run_qc.sh)"
+fi
 if [ -n "$(value "$PROV" finished)" ]; then
   step1="finished $(value "$PROV" finished)"
 elif [ -f "$PROV" ]; then
@@ -322,6 +330,19 @@ mv "$REPORTS/FILTERS.txt.tmp" "$REPORTS/FILTERS.txt"
     "failed (not used):" "$(count_col "$RESULTS" 2 failed)" \
     "no_annotations (not used):" "$(count_col "$RESULTS" 2 no_annotations)"
   echo "  Models that are not \"converted\" keep their original TTL; gocamgen_failures_$DATE.tsv says why."
+  echo
+  echo "QC queries of noctua-models (sparql/*.rq) on the regenerated models: $qc"
+  if [ -f "$QC" ]; then
+    printf '  %-46s %s\n' \
+      "clean (no result rows):" "$(count_col "$QC" 2 clean)" \
+      "rows (noctua-models would open an issue):" "$(count_col "$QC" 2 rows)" \
+      "error (could not be checked):" "$(count_col "$QC" 2 error)"
+    echo "  Models with result rows, per query (the rows are in models_sae_qc_rows_$DATE.tsv):"
+    # One column per query, from the 3rd on; its name is the header.
+    awk -F'\t' 'NR == 1 { for (i = 3; i <= NF; i++) name[i] = $i; cols = NF; next }
+                { for (i = 3; i <= cols; i++) if ($i + 0 > 0) n[i]++ }
+                END { for (i = 3; i <= cols; i++) printf "    %-44s %d\n", name[i], n[i] }' "$QC"
+  fi
   echo
   echo "Step 3, branch + commit in noctua-models: $step3"
   echo

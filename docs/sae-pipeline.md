@@ -74,6 +74,8 @@ the run started (`YYYYMMDD`). The run is finished when the log ends with
   models again (about an hour).
 - The two steps can also be run one at a time: `docker/run_sae.sh ../noctua-models/models`,
   then `docker/run_gocamgen.sh` (it picks up the most recent finished export, or `DATE=`).
+- After step 2 the run also checks the new models with noctua-models' own QC queries
+  (`docker/run_qc.sh`, a few minutes; see "QC queries" below).
 
 ## 4. Read the reports
 
@@ -93,6 +95,33 @@ each step and one line on what each file is. The ones to look at:
 | `gocamgen_results_<DATE>.tsv` | One row per selected model: `converted`, `incomplete`, `failed` or `no_annotations` |
 | `gocamgen_failures_<DATE>.tsv` | The rows that are not `converted`, with the reason |
 | `gocamgen.log` | Everything gocamgen printed, including per-annotation warnings |
+| `models_sae_qc_<DATE>.tsv`, `models_sae_qc_rows_<DATE>.tsv` | Which regenerated models have result rows from noctua-models' QC queries, and the rows |
+
+### QC queries: will noctua-models open issues for these models?
+
+noctua-models keeps SPARQL checks in its `sparql/` folder (individuals with no edge,
+edges reified more than once). When models are pushed to its `master`, a workflow
+(`check-models`) runs them over every changed model and opens a GitHub issue for each
+model that has result rows its previous version did not have. A regenerated model has
+new individual IRIs, so every result row it has counts as new.
+
+`docker/run_qc.sh` runs the same queries, from the noctua-models checkout of the run,
+over every `converted` model. `docker/run_pipeline.sh` does this after step 2; for a run
+that finished before this step existed, or after running step 2 again:
+
+```bash
+DATE=<DATE> docker/run_qc.sh
+```
+
+`SUMMARY.txt` then shows how many models are `clean` (no result rows), have `rows`, or
+could not be checked (`error`), and how many have rows per query. `rows` and `error`
+models are listed with the details in `models_sae_qc_rows_<DATE>.tsv`. Result rows do
+not stop the run or the commit step: they tell you, before the pull request, how many
+issues to expect, so you can fix the cause or warn the people who would be assigned.
+
+That workflow starts one Java process per model, query and version, so for a commit of
+tens of thousands of models it may run for a very long time or hit GitHub's limits. Tell
+the noctua-models maintainers before such a commit lands on `master`.
 
 ### Which models were filtered out, and where
 
@@ -209,7 +238,8 @@ Set them in front of the command, e.g. `DATE=20261216 JOBS=12 docker/run_pipelin
 | `DATE` | today | Names the run folder `target_<DATE>/`. Later steps default to the most recent finished run |
 | `MINERVA_CLI_MEMORY` | `12G` | Java heap for minerva. Must fit in RAM next to the report pass |
 | `SAE_PARALLEL` | `1` | `0` runs the report pass before, not during, the journal load (for machines short on RAM) |
-| `JOBS` | CPUs, max 8 | GPAD → TTL worker processes |
+| `JOBS` | CPUs, max 8 | Worker processes of GPAD → TTL and of the QC queries |
+| `QC_QUERIES_DIR` | `sparql/` of the noctua-models checkout | Folder of `*.rq` queries for `docker/run_qc.sh` |
 | `MODEL_COMMENT_DATE` | today | Date in the comment step 2 adds to every regenerated model: `Model derived from GPAD output as part of standard annotation/GO-CAM splitting. <date>.` Format `2026-12-21` |
 | `MODEL_COMMENT` | the text above | Replaces the whole comment. Set it empty (`MODEL_COMMENT=`) to add none |
 | `DOCKER_NETWORK` | Docker's default | `host` if containers cannot reach the internet |
@@ -236,6 +266,7 @@ The other selection settings (`SKIP_LIST`, ...) are described at the top of
 | `models_sae/<id>.ttl` | step 2 | The regenerated models: the input of step 3 |
 | `models_sae_incomplete/<id>.ttl` | step 2 | Partly translated models, for inspection only |
 | `gocamgen_provenance.txt` | steps 2, 3 | ontobio commit, counts; after step 3 the branch and commit |
+| `models_sae_qc_<DATE>.tsv`, `models_sae_qc_rows_<DATE>.tsv` | QC queries | Result rows of noctua-models' QC queries per regenerated model |
 | `reports/` | every step | Copies of all reports, `SUMMARY.txt`, `FILTERS.txt`, and after step 3 `pr_body.md` |
 | `blazegraph-full.jnl`, `blazegraph-sae.jnl` | step 1, round trip | Journals (several GB; safe to delete after the run) |
 
@@ -262,5 +293,5 @@ A run needs about 10 GB of disk. `make clean-all` deletes every `target_*/` fold
 The same steps run directly on a machine that has Python 3.10 with this repo's and
 ontobio's requirements, Java 17, `make`, and a minerva `dev` checkout with a built
 minerva-cli: `./export_sae_gpads.sh <models>`, `./gocamgen_sae_models.sh`,
-`./commit_sae_models.sh`, and optionally `./roundtrip_sae_models.sh`. Each script's
+`./qc_sae_models.sh`, `./commit_sae_models.sh`, and optionally `./roundtrip_sae_models.sh`. Each script's
 header documents its settings.

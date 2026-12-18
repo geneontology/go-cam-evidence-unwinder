@@ -245,6 +245,8 @@ rm -f "$converted_ids" "$written_ids"
 
 rm -rf "$OUT_DIR"
 mv "$OUT_TMP" "$OUT_DIR"
+# The QC-query reports (qc_sae_models.sh) were about the models just replaced.
+rm -f "$TARGET_DIR/models_sae_qc_$DATE.tsv" "$TARGET_DIR/models_sae_qc_rows_$DATE.tsv"
 rm -f "$OUT_DIR/gocamgen_results.tsv"
 
 awk -F'\t' 'NR == 1 || $2 != "converted"' "$RESULTS" > "$FAILURES"
@@ -307,6 +309,10 @@ echo "converted models on a new branch of noctua-models and commit them:"
 echo
 echo "  DATE=$DATE $REPO_DIR/commit_sae_models.sh --dry-run    # shows what it would do"
 echo "  DATE=$DATE $REPO_DIR/commit_sae_models.sh"
+echo
+echo "Before that, noctua-models' own QC queries over the new models (a few minutes;"
+echo "docker/run_pipeline.sh runs it next):"
+echo "  DATE=$DATE $REPO_DIR/qc_sae_models.sh                  (in Docker: docker/run_qc.sh)"
 echo
 echo "Optional check first (re-exports GPAD from the new TTLs and compares; slow):"
 echo "  DATE=$DATE $REPO_DIR/roundtrip_sae_models.sh           (in Docker: docker/run_roundtrip.sh)"
