@@ -287,6 +287,15 @@ def test_run_sae_signals_reach_whole_pipeline(tmp_path, fake_docker):
     assert "TINI_KILL_PROCESS_GROUP=1" in flag_values(_last_run(fake_docker), "-e")
 
 
+def test_run_sae_container_is_found_by_label(tmp_path, fake_docker):
+    # The stop command in the docs finds the container by this label. An image filter
+    # (`ancestor=`) misses a container whose image was rebuilt after it started.
+    _, models = _models_in_git_repo(tmp_path)
+    r = run_sae([str(models)], cwd=tmp_path, env=fake_docker.env)
+    assert r.returncode == 0, r.stderr
+    assert flag_values(_last_run(fake_docker), "--label") == ["gocam-unwinder-sae"]
+
+
 def test_run_sae_finds_git_top_level_without_git_dash_c(tmp_path, fake_docker, fake_git):
     noctua = tmp_path / "noctua"
     models = noctua / "models"

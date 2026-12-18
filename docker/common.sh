@@ -22,7 +22,9 @@ mounted=()
 sae_docker_base_args() {
   # docker-init (tini) signals only its child; this makes it signal the whole process
   # group, so Ctrl-C / docker stop also stop make, python and minerva.
-  args=(run --rm --init -e TINI_KILL_PROCESS_GROUP=1)
+  # The label is how a running step is found and stopped (see the docs). Filtering
+  # `docker ps` by image misses a container whose image was rebuilt after it started.
+  args=(run --rm --init --label gocam-unwinder-sae -e TINI_KILL_PROCESS_GROUP=1)
   if [ -t 0 ] && [ -t 1 ]; then
     args+=(-t)
   fi

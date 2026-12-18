@@ -218,6 +218,24 @@ def test_run_gocamgen_rejects_arguments(setup):
     assert setup.calls() == []
 
 
+@pytest.mark.parametrize("script,ready", [("run_gocamgen.sh", "export_done"),
+                                          ("run_roundtrip.sh", "gocamgen_done")])
+def test_step_containers_are_found_by_label(setup, script, ready):
+    # Same label as run_sae.sh, so one documented command stops whichever step is running.
+    getattr(setup, ready)()
+    r = setup.run(script, DATE=DATE)
+    assert r.returncode == 0, r.stderr
+    (argv,) = setup.runs()
+    assert flag_values(argv, "--label") == ["gocam-unwinder-sae"]
+
+
+@pytest.mark.parametrize("doc", ["docs/sae-pipeline.md", "README.md", "docker/run_sae.sh"])
+def test_docs_stop_the_run_by_label(doc):
+    text = (REPO / doc).read_text()
+    assert "--filter label=gocam-unwinder-sae" in text
+    assert "ancestor=" not in text
+
+
 # ------------------------------------------------------------ run_roundtrip.sh
 
 def test_run_roundtrip_docker_run_args(setup):

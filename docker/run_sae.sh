@@ -28,7 +28,9 @@
 #     and minerva.
 #   * Under nohup (no terminal on stdin) the container keeps running if the session
 #     drops. Stop it with `docker stop`; find it with
-#     `docker ps --filter ancestor=gocam-unwinder-sae`.
+#     `docker ps --filter label=gocam-unwinder-sae`.
+#   * Killing this script or the `docker` command on the host does not stop the
+#     container. Stop the container.
 #
 # Notes:
 #   * MINERVA_CLI_MEMORY (default 12G) is minerva's Java heap; it must fit in the
@@ -72,7 +74,9 @@ is_absolute() { case "$1" in /*) return 0 ;; *) return 1 ;; esac; }
 
 # docker-init (tini) signals only its child; this makes it signal the whole process
 # group, so Ctrl-C / docker stop also stop make, python and minerva.
-args=(run --rm --init -e TINI_KILL_PROCESS_GROUP=1)
+# The label is how a running step is found and stopped (see the docs). Filtering
+# `docker ps` by image misses a container whose image was rebuilt after it started.
+args=(run --rm --init --label gocam-unwinder-sae -e TINI_KILL_PROCESS_GROUP=1)
 if [ -t 0 ] && [ -t 1 ]; then
   args+=(-t)
 fi

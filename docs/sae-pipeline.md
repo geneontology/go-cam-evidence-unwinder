@@ -57,7 +57,16 @@ Everything is written to `target_<DATE>/` in this checkout, where `<DATE>` is th
 the run started (`YYYYMMDD`). The run is finished when the log ends with
 `### SAE pipeline, DATE=...: finished in ...`, preceded by the commands for step 3.
 
-- To stop it: `docker stop $(docker ps -q --filter ancestor=gocam-unwinder-sae)`.
+- To see whether a run is going: `docker ps --filter label=gocam-unwinder-sae`.
+- To stop it: `docker stop $(docker ps -q --filter label=gocam-unwinder-sae)`. Stop the
+  container this way. Killing `run_pipeline.sh` or the `docker` command on the server
+  (`kill`, `pkill`) leaves the container running.
+- If the log ends with `... Killed  "$DOCKER_DIR/run_sae.sh" "$1"`, the pipeline did not
+  fail: something on the server killed the `docker` command that was following the
+  container (a `kill -9`, the kernel's out-of-memory killer, a clean-up of your login
+  session). The container may still be running; check with the `docker ps` command
+  above. If it is, follow it with `docker logs -f <container id>` and, when it has
+  finished, run step 2 yourself: `DATE=<that run's date> docker/run_gocamgen.sh`.
 - If it stops with an error, the last lines of `pipeline.log` say what and where.
   After fixing the cause, run the same command again **with the same date**
   (`DATE=20261216 nohup docker/run_pipeline.sh ...`): the finished parts of step 1 (the
