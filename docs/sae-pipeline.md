@@ -154,10 +154,19 @@ To see what happened to one model: `grep -r <model-id> target_<DATE>/reports/`.
 
 Only `converted` models are replaced in noctua-models. A model that is `incomplete`
 (some annotations could not be translated), `failed` (for example a GPAD line that
-ontobio rejects: an obsolete GO term, an unknown evidence code) or `no_annotations`
-keeps its original TTL, so nothing is lost; those models are simply not re-ingested by
-this run. The partial output of `incomplete` models is kept in
+ontobio rejects: an unknown evidence code, a with/from it cannot parse) or
+`no_annotations` keeps its original TTL, so nothing is lost; those models are simply
+not re-ingested by this run. The partial output of `incomplete` models is kept in
 `target_<DATE>/models_sae_incomplete/` for inspection only.
+
+An obsolete GO term does not stop a model: the term is put back in the new model as
+it was in the original, also when GO names a replacement for it. Such a model is
+`converted`, and its `Detail` in `gocamgen_results_<DATE>.tsv` names the terms
+(`Obsolete term(s) kept: GO:...`). To list them:
+
+```bash
+grep 'Obsolete term(s) kept' target_<DATE>/gocamgen_results_<DATE>.tsv
+```
 
 ## 5. Commit to a new noctua-models branch (step 3)
 
